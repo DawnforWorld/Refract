@@ -1,0 +1,7 @@
+refract_import_capstone()
+add_library(refract_decoder STATIC src/decoder.cpp)
+add_library(Refract::Decoder ALIAS refract_decoder)
+target_compile_features(refract_decoder PUBLIC cxx_std_20)
+target_include_directories(refract_decoder PUBLIC include)
+target_compile_options(refract_decoder PRIVATE /W4 /permissive- /utf-8)
+target_link_libraries(refract_decoder PRIVATE RefractDeps::Capstone)

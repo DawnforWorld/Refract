@@ -1,24 +1,15 @@
 cmake_minimum_required(VERSION 3.24)
 project(Refract VERSION 0.1.0 LANGUAGES CXX)
 
-if(NOT WIN32)
-    message(FATAL_ERROR "Refract currently targets Windows.")
+if(NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8 OR NOT CMAKE_CXX_COMPILER_ARCHITECTURE_ID STREQUAL "x64")
+    message(FATAL_ERROR "Refract requires the Windows x64 MSVC toolchain.")
 endif()
 
-find_package(Qt6 REQUIRED COMPONENTS Widgets)
-find_package(capstone CONFIG REQUIRED)
-find_package(spdlog CONFIG REQUIRED)
+option(REFRACT_BUILD_TESTS "Build Refract tests (including the Qt integration test)" ${PROJECT_IS_TOP_LEVEL})
+include(cmake/Dependencies.cmake)
+add_subdirectory(modules/decoder)
 
-enable_testing()
-add_executable(refract_smoke tests/toolchain.cpp)
-target_compile_features(refract_smoke PRIVATE cxx_std_20)
-set_target_properties(refract_smoke PROPERTIES CXX_EXTENSIONS OFF)
-target_link_libraries(refract_smoke PRIVATE Qt6::Widgets capstone::capstone spdlog::spdlog)
-if(MSVC)
-    target_compile_options(refract_smoke PRIVATE /W4 /permissive- /utf-8)
+if(REFRACT_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
 endif()
-
-add_test(NAME toolchain COMMAND refract_smoke -platform offscreen)
-set_tests_properties(toolchain PROPERTIES
-    ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
-    TIMEOUT 15)
