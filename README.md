@@ -8,6 +8,7 @@ Refract 是面向 Windows 的交互式二进制分析项目，重点研究反混
 
 - [需求与可行性](docs/requirements.md) 区分已确定的目标、工程选型和研究风险。
 - [分析与编辑模型](docs/architecture.md) 说明如何处理手工修改、Pass 依赖和历史版本。
+- [分析方案、规则和插件](docs/profiles.md) 说明如何切换目标方案、自动分析并保留可比较的历史。
 - [里程碑与验收样例](docs/roadmap.md) 定义首个可交互版本及后续阶段的验证方法。
 
 ## 在 Windows 上复现 M0
