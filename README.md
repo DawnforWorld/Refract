@@ -1,12 +1,14 @@
 # Refract
 
-Refract 是面向 Windows 的交互式二进制分析项目，重点研究反混淆与虚拟化代码的语义恢复。目标是让分析者能在同一函数上调整 Pass 顺序、修改中间表示或控制流，逐步查看结果，回到任意一次实验的起点。
+Refract 是面向 Windows 的交互式二进制**静态分析**项目，重点研究反混淆与虚拟化代码的语义恢复。
 
-**当前进度为 M0 工具链验证。** 仓库包含需求、架构提案、验收计划和一个不显示窗口的集成测试。桌面应用、图算法与自研 IR 尚未实现。
+首版的目标是打开文件后，无需运行被分析的程序，就能在 Qt 界面里选中函数、查看汇编与控制流图、调整分析步骤（Pass）的顺序，逐步比较结果。用户还可以修改中间表示或控制流，重新分析并回到修改前的版本。整个流程无需编写脚本。
+
+**当前进度为 M0 工具链验证。** 仓库包含需求审核稿、可独立使用的指令解码模块和测试。桌面应用、图算法与自研 IR 尚未实现。
 
 ## 设计文档
 
-- [需求与可行性](docs/requirements.md) 区分已确定的目标、工程选型和研究风险。
+- [需求审核稿](docs/requirements.md) 列出待确认的首版范围、操作示例及验收条件。另有[可批注的 Word 版](docs/Refract-Requirements-v0.1.docx)。
 - [分析与编辑模型](docs/architecture.md) 说明如何处理手工修改、Pass 依赖和历史版本。
 - [分析方案、规则和插件](docs/profiles.md) 说明如何切换目标方案、自动分析并保留可比较的历史。
 - [平台语义与自动命名](docs/semantics.md) 说明类型、字段、行为和静态库签名怎样共同解释一段代码。
@@ -14,12 +16,32 @@ Refract 是面向 Windows 的交互式二进制分析项目，重点研究反混
 
 ## 在 Windows 上复现 M0
 
-使用 Visual Studio 2022 的 x64 C++ 工具、CMake 3.24 或更新版本、vcpkg 和 Qt 6 的 MSVC x64 套件。将环境变量 `VCPKG_ROOT` 指向 vcpkg 根目录，`QTDIR` 指向含有 `lib/cmake/Qt6` 的套件目录。CMake 配置时会按 [vcpkg 清单](vcpkg.json) 安装 Capstone 和 spdlog。
+安装 Visual Studio 2022 的 x64 C++ 工具、Windows SDK 和 CMake 3.24 或更新版本。在项目根目录执行以下命令。首次配置需要联网，不用预装 Qt、Python 或额外的包管理器。
 
 ```powershell
-cmake -S . -B build -G "Visual Studio 17 2022" -A x64 "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" "-DCMAKE_PREFIX_PATH=$env:QTDIR"
-cmake --build build --config Release
-ctest --test-dir build -C Release -V
+cmake --preset windows-x64
+cmake --build --preset windows-x64-release
+ctest --preset windows-x64-release -V
+cmake --build --preset windows-x64-debug
+ctest --preset windows-x64-debug -V
 ```
 
+[CMake 依赖配置](cmake/Dependencies.cmake) 校验压缩包的 SHA-256，首次解压后复用 `out/packages`。两种构建只生成本工程的库和测试程序。
+
+| 依赖 | 使用方式 |
+| --- | --- |
+| [Qt Base 6.12.1](https://download.qt.io/online/qtsdkrepository/windows_x86/desktop/qt6_6121/qt6_6121_msvc2022_64/qt.qt6.6121.win64_msvc2022_64/) | 官方 MSVC x64 预编译套件同时提供 Debug 和 Release。可在首次配置时用 `-DQt6_ROOT=...` 指定本地套件 |
+| [Capstone 5.0.9](https://anaconda.org/conda-forge/libcapstone) | CMake 直接解压 conda-forge 的 Windows x64 二进制包。两种构建共用一个 C 接口 DLL，无需安装 Conda |
+| [spdlog 1.17.0](https://github.com/gabime/spdlog) | 仅提取头文件和许可证。头文件随引用它们的代码编译，不单独构建日志库 |
+
 [集成测试](tests/toolchain.cpp) 用两种模式解码固定字节 `48 89 D8`，把结果写入 Qt 文本控件并通过 spdlog 输出。32 位模式应得到 `dec eax` 和 `mov eax, ebx`，64 位模式应得到 `mov rax, rbx`。测试仅解码这些字节，不执行它们。
+
+## 在另一个工程中使用解码模块
+
+通过 `add_subdirectory` 引用 Refract 根目录，链接 `Refract::Decoder`。作为子工程时默认只引入解码所需的 Capstone。公开的 [C++ 接口](modules/decoder/include/refract/decoder.hpp) 只使用标准库类型。参考[独立工程](tests/consumer/CMakeLists.txt)将运行需要的 DLL 复制到程序目录。
+
+```powershell
+cmake -S tests/consumer -B out/consumer -G "Visual Studio 17 2022" -A x64
+cmake --build out/consumer --config Release
+ctest --test-dir out/consumer -C Release --output-on-failure
+```
