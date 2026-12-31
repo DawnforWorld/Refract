@@ -7,6 +7,17 @@
 
 namespace refract {
 namespace {
+struct PassScope {
+    bool& active;
+    explicit PassScope(bool& flag) : active(flag)
+    {
+        if (active)
+            throw std::logic_error("Cannot run nested passes on the same session");
+        active = true;
+    }
+    ~PassScope() { active = false; }
+};
+
 void checkPlan(const Registry& registry, const Profile& plan)
 {
     if (auto issue = registry.missing(plan); !issue.empty())
@@ -42,6 +53,8 @@ Session::Session(Function input, std::string name, Registry registry)
 
 void Session::select(SnapshotId id)
 {
+    if (inPass_)
+        throw std::logic_error("Cannot navigate while a pass is running");
     if (id >= size())
         throw std::out_of_range("Unknown snapshot");
     cursor_ = id;
@@ -49,6 +62,8 @@ void Session::select(SnapshotId id)
 
 SnapshotId Session::publish(Snapshot snapshot)
 {
+    if (inPass_)
+        throw std::logic_error("Cannot publish while a pass is running");
     if (!history_.empty()) {
         const auto& parent = at(snapshot.parent.value());
         if (snapshot.function != parent.function)
@@ -108,7 +123,10 @@ bool Session::step(bool useCache)
     }
     if (spec.enabled && !output.cached) {
         Function work = *src.function;
-        output.detail = spec.pass + " · " + pass.apply(work);
+        {
+            PassScope guard(inPass_);
+            output.detail = spec.pass + " · " + pass.apply(work);
+        }
         output.changed = work != *src.function;
         if (pass.readOnly && output.changed)
             throw std::logic_error("Read-only pass attempted a mutation");

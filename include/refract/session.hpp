@@ -106,6 +106,7 @@ private:
     Registry registry_;
     std::deque<Snapshot> history_;
     SnapshotId cursor_{};
+    bool inPass_{};
     // A cached pass is valid only for the exact immutable input and profile.
     std::multimap<const Function*, SnapshotId> cache_;
     SnapshotId publish(Snapshot snapshot);
