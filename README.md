@@ -8,7 +8,7 @@ Refract 是面向 Windows 的交互式二进制静态分析平台，重点研究
 
 ## 查看项目文档
 
-- 评审首版范围和使用场景，请阅读[需求分析书 v0.2](docs/requirements.md)。
+- 评审[需求分析书 v0.3](docs/requirements.md)时，先看待评审的文件范围、BIN 默认值和首批验收样本。
 - 查找各阶段的交付内容、测试输入和预期结果，请查看[里程碑与验收样例](project/roadmap.md)。
 - 编写或评审文档时，参考[文档编制标准](project/development.md#文档编制标准)和[需求与验收对照](project/development.md#需求与验收对照)。
 
