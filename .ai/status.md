@@ -4,12 +4,12 @@
 
 ## 当前阶段
 
-**M1 已完成只读地址视图和显式 BIN 加载，已补充三个模块的依赖检查。** [需求 v0.3](../docs/requirements.md)、[总体架构 v0.3](https://github.com/DawnforWorld/Refract/blob/8c0dca9ee34a05dd6592cf60a1bdb58d44199ca3/docs/architecture.md)、[M1 详细设计 v0.2](../docs/m1-design.md)和[M1 测试计划 v0.2](../docs/m1-test-plan.md)已确认，评审基线为 `8c0dca9`。
+**M1 已完成只读地址视图和显式 BIN 加载，已补充三个模块的依赖检查。** [需求 v0.3](../docs/requirements.md)、[总体架构 v0.4](../docs/architecture.md)、[M1 详细设计 v0.2](../docs/m1-design.md)和[M1 测试计划 v0.2](../docs/m1-test-plan.md)已确认，架构评审基线为 `a734ed1`，M1 设计和测试计划基线为 `8c0dca9`。
 
 | 状态 | 内容与依据 |
 | --- | --- |
 | 已验证 | M0 解码与构建。M1 已提供 `Refract::Image` 和 `Refract::Loader`，支持只读 BIN 文件及字节、双向定位、错误诊断、保留视图与片段。[实测记录](../docs/m1-test-plan.md#首批实现验证结果) |
-| 评审中 | [架构 v0.4 的分层与目录约定](../docs/architecture.md#如何判断一条依赖能否加入)保留原模块图和接口。项目组织和文档变更按[决策记录方法](../project/development.md#如何记录影响多个模块的决定)交代依据、代价和验证，勿把实施结果当作用户确认。 |
+| 已确认 | [架构 v0.4 的分层与目录约定](../docs/architecture.md#如何判断一条依赖能否加入)保留原模块图和接口。项目组织和文档变更按[决策记录方法](../project/development.md#如何记录影响多个模块的决定)交代依据、代价和验证，勿把实施结果当作用户确认。 |
 | 待实现 | PE、ELF 结构化加载、结构化解码、函数、图、会话和桌面界面。后续增加自研 IR、Pass 编排、快照与方案切换 |
 | 后续可选 | 调试器、模拟执行、运行记录、Python 自动化。首版静态分析不依赖这些功能 |
 

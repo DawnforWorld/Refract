@@ -109,7 +109,7 @@ Refract 采用 [GitHub Docs 风格指南](https://docs.github.com/zh/contributin
 
 用户已确认 [v0.2 评审稿](https://github.com/DawnforWorld/Refract/blob/61d934210efba142baed8ebe41d97d28ac1d10bf/docs/architecture.md)的模块划分和依赖关系。[v0.3 评审稿](https://github.com/DawnforWorld/Refract/tree/8c0dca9ee34a05dd6592cf60a1bdb58d44199ca3/docs)的职责分配和替换约定也已确认。M1 至 M3 实现后再按阶段核对实际构建和运行结果。
 
-[v0.4 的分层与目录约定](../docs/architecture.md#如何判断一条依赖能否加入)评审中。保留原有 14 个节点和 19 条直接依赖。重点复核模块归属、允许的跨层调用和[目录调整的代价](../docs/architecture.md#源码和测试应放在哪里)。实现与测试记录见[模块边界验证结果](../docs/m1-test-plan.md#模块边界验证结果)。
+[v0.4 的分层与目录约定](../docs/architecture.md#如何判断一条依赖能否加入)已按[评审版本 a734ed1](https://github.com/DawnforWorld/Refract/tree/a734ed1f6bd9473fb5143c5cd4bcda6ec0d58e05/docs)确认。保留原有 14 个节点和 19 条直接依赖。确认范围包括模块归属、允许的跨层调用和[目录调整的代价](../docs/architecture.md#源码和测试应放在哪里)。实现与测试记录见[模块边界验证结果](../docs/m1-test-plan.md#模块边界验证结果)。
 
 ### 本次如何复核软件设计原则
 

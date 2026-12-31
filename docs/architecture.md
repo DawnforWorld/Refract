@@ -1,6 +1,6 @@
 # Refract 总体架构设计说明书
 
-**v0.4 分层与目录约定评审中**　Refract 按职责分层，每个已实现的模块都有独立的 CMake 目标。新增说明见[分层边界](#如何判断一条依赖能否加入)和[代码归属](#源码和测试应放在哪里)。[v0.3 已确认的设计](https://github.com/DawnforWorld/Refract/tree/8c0dca9ee34a05dd6592cf60a1bdb58d44199ca3/docs)、[需求范围](requirements.md#已确认的首版范围)及 [R1 至 R3](#已确认的三项设计取舍)继续有效。本次保留两张模块图的全部直接依赖。
+**v0.4 已确认**　Refract 按职责分层，每个已实现的模块都有独立的 CMake 目标。[本次评审](https://github.com/DawnforWorld/Refract/tree/a734ed1f6bd9473fb5143c5cd4bcda6ec0d58e05/docs)确认了[分层边界](#如何判断一条依赖能否加入)和[代码归属](#源码和测试应放在哪里)。[v0.3 已确认的设计](https://github.com/DawnforWorld/Refract/tree/8c0dca9ee34a05dd6592cf60a1bdb58d44199ca3/docs)、[需求范围](requirements.md#已确认的首版范围)及 [R1 至 R3](#已确认的三项设计取舍)继续有效。本次保留两张模块图的全部直接依赖。
 
 ## 模块总览与依赖方向
 
