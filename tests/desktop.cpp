@@ -65,8 +65,13 @@ void desktop()
     value->setText("13");
     click("apply");
     CHECK(diff->topLevelItem(0)->text(2).contains("13"));
+    const auto original = session.cursor();
     click("undo");
     CHECK(session.cursor() == 0);
+    window.findChild<QComboBox*>("baseline")->setCurrentIndex(static_cast<int>(original));
+    click("replayEdit");
+    CHECK(session.cursor() != original && value->text() == "13");
+    window.findChild<QComboBox*>("baseline")->setCurrentIndex(0);
     window.findChild<QCheckBox*>("autoRun")->setChecked(true);
     click("recommend");
     CHECK(code->topLevelItem(1)->text(3) == "return 30");

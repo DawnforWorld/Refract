@@ -60,7 +60,7 @@ print(f.blocks[f.entry][-1].render(f.arch))  # return 31
 Path("out/demo.refract").write_text(s.save(), encoding="utf-8")
 ```
 
-`rf.decode(bytes, rva=None)` 读取 PE。用 `s.edit_target(s.cursor, block, rf.EdgeKind.taken, old, new)` 改真分支，旧、新目标均为 VA。用 `s.current.analysis.definitions` 读取各定义、使用及 φ 输入。操作数下标从 0 开始。Python 数据结构为副本，修改方案时请整体赋回 `steps` 和 `dependencies`。
+`rf.decode(bytes, rva=None)` 读取 PE。用 `s.edit_target(s.cursor, block, rf.EdgeKind.taken, old, new)` 改真分支，旧、新目标均为 VA。用 `s.replay(s.cursor, source)` 将其他分支的单次编辑重放到当前版本，source 是原编辑结果的快照 ID。用 `s.current.analysis.definitions` 读取各定义、使用及 φ 输入。操作数下标从 0 开始。Python 数据结构为副本，修改方案时请整体赋回 `steps` 和 `dependencies`。
 
 `register_pass` 的回调接收独立的函数副本。分析器返回字符串，变换返回一对值 `(function, message)`，可在临时会话里提交修改后取出函数。完整例子见 [Python 测试](../tests/sdk.py)。脚本生成的项目可由桌面程序打开。依赖脚本回调的步骤只能在装有同版本回调的会话里重跑，桌面程序不执行项目附带的脚本。
 

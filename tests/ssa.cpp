@@ -2,6 +2,7 @@
 #include <refract/session.hpp>
 
 #include <algorithm>
+#include <random>
 
 using namespace refract;
 
@@ -68,9 +69,72 @@ void barriers()
     s.finish();
     CHECK(s.current().analysis->ssa.uses.at({"t", Origin::write, 0}).empty());
 }
+
+// Independent oracle for small graphs. A removed block dominates exactly the
+// reachable nodes that disappear when traversing without it.
+void generatedGraphs()
+{
+    std::mt19937 random(0x5a7);
+    for (unsigned sample = 0; sample < 128; ++sample) {
+        Function f;
+        const unsigned count = 2 + random() % 7;
+        f.entry = 2 * (random() % count);
+        for (Address id = 0; id < 2 * count; id += 2) {
+            Instruction add{id, {}, "x += 1", Operation::add, "x", {{"x"}, {"", 1}}, {}};
+            Instruction branch{id + 1, {}, "jnz", Operation::branch, {}, {},
+                {{EdgeKind::taken, 2 * (random() % count), {}},
+                 {EdgeKind::fallthrough, 2 * (random() % count), {}}}};
+            f.blocks[id] = {add, branch};
+        }
+        const auto graph = analyze(f);
+        const auto traverse = [&](std::optional<Address> omit) {
+            std::set<Address> seen;
+            std::vector<Address> work{f.entry};
+            while (!work.empty()) {
+                const auto id = work.back();
+                work.pop_back();
+                if (id == omit || !seen.insert(id).second)
+                    continue;
+                for (const auto& edge : f.blocks.at(id).back().exits)
+                    work.push_back(*edge.target);
+            }
+            return seen;
+        };
+        const auto live = traverse({});
+        CHECK(live == graph.reachable);
+        for (const auto id : live) {
+            std::set<Address> chain{id};
+            for (auto p = id; p != f.entry;) {
+                p = graph.idom.at(p);
+                CHECK(chain.insert(p).second);
+            }
+            for (const auto p : live)
+                CHECK(chain.contains(p) == !traverse(p).contains(id));
+
+            // Each block reads x before redefining it. A join needs a phi
+            // exactly when distinct definitions flow in, not just two edges.
+            std::vector<PhiInput> expected;
+            std::set<Definition> values;
+            if (id == f.entry)
+                expected.push_back({{}, EdgeKind::next, {"x", Origin::input, id}});
+            for (auto pred : live)
+                for (const auto& edge : f.blocks.at(pred).back().exits)
+                    if (edge.target == id)
+                        expected.push_back({pred, edge.kind, {"x", Origin::write, pred}});
+            for (const auto& arg : expected)
+                values.insert(arg.value);
+            const Definition phi{"x", Origin::phi, id};
+            CHECK(graph.ssa.phis.contains(phi) == (values.size() > 1));
+            if (values.size() > 1)
+                CHECK(graph.ssa.phis.at(phi) == expected);
+            const auto& refs = graph.ssa.uses.at(values.size() > 1 ? phi : *values.begin());
+            CHECK(std::ranges::find(refs, Use{id, 0, false}) != refs.end());
+        }
+    }
+}
 } // namespace
 
 int main()
 {
-    return runTests([] { diamond(); loops(); barriers(); });
+    return runTests([] { diamond(); loops(); barriers(); generatedGraphs(); });
 }

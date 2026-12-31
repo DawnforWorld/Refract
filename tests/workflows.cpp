@@ -102,6 +102,39 @@ void editGraphAndReplay()
     CHECK(Session::load(s.save()).save() == s.save());
 }
 
+void replayEdits()
+{
+    Session s(integerExample());
+    const auto plans = examples();
+    s.begin(0, plans[0]);
+    const auto edit = s.edit(s.cursor(), ConstantEdit{1, 1, 20, 23});
+    s.finish();
+    CHECK(result(s.current()) == "return 33");
+    CHECK(!s.current().edit);
+    const auto branch = s.begin(0, plans[1]);
+    auto restored = Session::load(s.save());
+    const auto replay = restored.replay(branch, edit);
+    CHECK(restored.current().parent == branch && restored.current().plan == plans[1]);
+    const auto before = restored.save();
+    rejects([&] { restored.replay(replay, edit); });
+    rejects([&] { restored.replay(replay, 0); });
+    CHECK(restored.save() == before);
+    restored.finish();
+    CHECK(result(restored.current()) == "return 10 + 23");
+    CHECK(Session::load(restored.save()).save() == restored.save());
+    auto invalid = before;
+    invalid.replace(invalid.find("\"after\":23"), 10, "\"after\":99");
+    rejects([&] { Session::load(invalid); });
+
+    Session cfg(decode(examplePe(Architecture::x86)));
+    const auto a = cfg.current().function->entry;
+    const auto edge = cfg.edit(0, TargetEdit{a, EdgeKind::taken, a + 11, a + 4});
+    const auto other = cfg.begin(0, plans[1]);
+    cfg.replay(other, edge);
+    CHECK(*cfg.current().analysis == *cfg.at(edge).analysis);
+    CHECK(cfg.at(0).analysis->reachable.size() == 4);
+}
+
 void rules()
 {
     const auto choices = examples();
@@ -162,6 +195,7 @@ int main()
     return runTests([] {
         orderAndHistory();
         editGraphAndReplay();
+        replayEdits();
         rules();
         barriersAndFailures();
     });

@@ -290,9 +290,9 @@ void Window::run(bool one, bool restart, bool cache)
             // Reordering a running plan starts at its input. Explicit branches
             // and user edits instead take the selected version as their input.
             if (!restart && current.plan) {
-                while (session_.at(source).next && session_.at(source).action != "Edit")
+                while (session_.at(source).next && !session_.at(source).edit)
                     source = session_.at(source).parent.value();
-                if (!session_.at(source).next && session_.at(source).action != "Edit")
+                if (!session_.at(source).next && !session_.at(source).edit)
                     source = session_.at(source).parent.value();
             }
             session_.begin(source, draft_);
@@ -361,7 +361,7 @@ void Window::refreshHistory()
         auto title = QString("#%1  ").arg(id);
         if (snap.plan)
             title += str(snap.plan->id) + "  /  ";
-        if (snap.action == "Edit")
+        if (snap.edit || (snap.action == "Edit" && !snap.next))
             title += "用户假设";
         else if (!snap.parent)
             title += "原始输入";

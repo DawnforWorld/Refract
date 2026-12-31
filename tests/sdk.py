@@ -35,6 +35,9 @@ class SdkTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             s.edit_target(1, a, rf.EdgeKind.taken, a + 4, a + 2)
         self.assertEqual(len(s), 2)
+        s.select(0)
+        self.assertEqual(s.replay(0, 1), 2)
+        self.assertEqual(s.current.analysis.idom[a + 16], a + 4)
         self.assertEqual(rf.Session.load(s.save()).save(), s.save())
 
     def test_plugins(self):

@@ -259,6 +259,13 @@ void Window::setup()
     compareTo_->setObjectName("baseline");
     compareTo_->setMaximumWidth(250);
     editor->addWidget(compareTo_);
+    auto* replayEdit = button("重放基准修改", "replayEdit", [this] {
+        session_.replay(session_.cursor(), static_cast<Id>(compareTo_->currentIndex()));
+        dirty_ = true;
+        refresh();
+    });
+    replayEdit->setToolTip("选择一条用户假设作为对比基准，将该次编辑应用到当前版本");
+    editor->addWidget(replayEdit);
     inspector->addLayout(editor);
     tabs_ = new QTabWidget;
     inspector->addWidget(tabs_, 1);

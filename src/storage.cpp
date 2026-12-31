@@ -50,6 +50,25 @@ Profile readProfile(const Json& json)
     return profile;
 }
 
+Json encodeEdit(const Edit& edit)
+{
+    if (const auto* op = std::get_if<ConstantEdit>(&edit))
+        return {{"instruction", op->instruction}, {"operand", op->operand},
+                {"before", op->before}, {"after", op->after}};
+    const auto& op = std::get<TargetEdit>(edit);
+    return {{"block", op.block}, {"edge", static_cast<int>(op.kind)},
+            {"before", op.before}, {"after", op.after}};
+}
+
+Edit readEdit(const Json& json)
+{
+    if (json.contains("instruction"))
+        return ConstantEdit{number<Address>(json.at("instruction")), number<std::size_t>(json.at("operand")),
+                            number<std::uint32_t>(json.at("before")), number<std::uint32_t>(json.at("after"))};
+    return TargetEdit{number<Address>(json.at("block")), static_cast<EdgeKind>(number<int>(json.at("edge"))),
+                      number<Address>(json.at("before")), number<Address>(json.at("after"))};
+}
+
 Json encodeFunction(const Function& function)
 {
     auto blocks = Json::array();
@@ -126,6 +145,8 @@ std::string Session::save() const
             {"plan", snap.plan ? encodeProfile(*snap.plan) : Json(nullptr)}, {"next", snap.next},
             {"action", snap.action}, {"detail", snap.detail}, {"changed", snap.changed},
             {"cached", snap.cached}, {"us", snap.elapsedUs}});
+        if (snap.edit)
+            history.back()["edit"] = encodeEdit(*snap.edit);
     }
     return Json{{"refract", 1}, {"name", name_}, {"cursor", cursor_},
                 {"states", std::move(states)}, {"history", std::move(history)}}.dump();
@@ -167,7 +188,16 @@ Session Session::load(std::string_view text, Registry registry)
         snap.changed = row.at("changed").get<bool>();
         snap.cached = row.at("cached").get<bool>();
         snap.elapsedUs = number<std::int64_t>(row.at("us"));
-        session.publish(std::move(snap));
+        if (row.contains("edit")) {
+            session.select(*snap.parent);
+            session.edit(*snap.parent, readEdit(row.at("edit")));
+            const auto& restored = session.current();
+            if (restored.plan != snap.plan || restored.next != snap.next || snap.action != "Edit"
+                || *restored.function != *snap.function)
+                throw std::invalid_argument("Stored edit does not match its snapshot");
+            session.history_.back().detail = std::move(snap.detail);
+        } else
+            session.publish(std::move(snap));
     }
     session.select(number<SnapshotId>(json.at("cursor")));
     return session;

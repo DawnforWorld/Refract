@@ -6,6 +6,7 @@
 #include <functional>
 #include <memory>
 #include <string_view>
+#include <variant>
 
 namespace refract {
 using Versions = std::map<std::string, std::string>;
@@ -57,19 +58,6 @@ struct Registry {
                              bool autoRun) const;
 };
 
-struct Snapshot {
-    std::optional<SnapshotId> parent;
-    std::shared_ptr<const Function> function;
-    std::shared_ptr<const Analysis> analysis;
-    std::optional<Profile> plan;
-    std::size_t next{};
-    std::string action;
-    std::string detail;
-    bool changed{};
-    bool cached{};
-    std::int64_t elapsedUs{};
-};
-
 struct ConstantEdit {
     Address instruction;
     std::size_t operand;
@@ -81,6 +69,21 @@ struct TargetEdit {
     EdgeKind kind;
     Address before;
     Address after;
+};
+using Edit = std::variant<ConstantEdit, TargetEdit>;
+
+struct Snapshot {
+    std::optional<SnapshotId> parent;
+    std::shared_ptr<const Function> function;
+    std::shared_ptr<const Analysis> analysis;
+    std::optional<Profile> plan;
+    std::size_t next{};
+    std::string action;
+    std::string detail;
+    bool changed{};
+    bool cached{};
+    std::int64_t elapsedUs{};
+    std::optional<Edit> edit;
 };
 
 class Session {
@@ -96,8 +99,8 @@ public:
     SnapshotId begin(SnapshotId source, const Profile& plan, bool automatic = false);
     bool step(bool useCache = true);
     void finish(bool useCache = true);
-    SnapshotId edit(SnapshotId base, const ConstantEdit& edit);
-    SnapshotId edit(SnapshotId base, const TargetEdit& edit);
+    SnapshotId edit(SnapshotId base, const Edit& edit);
+    SnapshotId replay(SnapshotId base, SnapshotId source);
     std::string save() const;
     static Session load(std::string_view text, Registry registry = Registry::builtins());
 
@@ -110,6 +113,6 @@ private:
     // A cached pass is valid only for the exact immutable input and profile.
     std::multimap<const Function*, SnapshotId> cache_;
     SnapshotId publish(Snapshot snapshot);
-    SnapshotId commitEdit(SnapshotId base, Function function, std::string detail);
+    SnapshotId commitEdit(SnapshotId base, const Edit& edit, std::optional<SnapshotId> source);
 };
 } // namespace refract

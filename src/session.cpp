@@ -102,6 +102,7 @@ bool Session::step(bool useCache)
     const auto& spec = plan.steps[src.next];
     const auto& pass = registry_.passes.at(spec.pass);
     Snapshot output = src;
+    output.edit.reset();
     output.parent = cursor_;
     output.next++;
     output.action = spec.id;
@@ -148,16 +149,57 @@ void Session::finish(bool useCache)
     while (step(useCache)) {}
 }
 
-SnapshotId Session::commitEdit(SnapshotId base, Function function, std::string detail)
+namespace {
+auto& instructionAt(auto& function, Address address)
+{
+    for (auto& [_, block] : function.blocks)
+        for (auto& inst : block)
+            if (inst.address == address)
+                return inst;
+    throw std::invalid_argument("Instruction not found at " + hex(address));
+}
+
+std::string applyChange(Function& work, const ConstantEdit& change)
+{
+    if (change.after > UINT32_MAX)
+        throw std::invalid_argument("Out of range for u32");
+    auto& inst = instructionAt(work, change.instruction);
+    if (change.operand >= inst.args.size() || !inst.args[change.operand].name.empty()
+        || inst.args[change.operand].value != change.before)
+        throw std::invalid_argument("Expected original literal at " + hex(change.instruction));
+    inst.args[change.operand].value = static_cast<std::uint32_t>(change.after);
+    return std::format("{} arg{}: {} → {}", hex(change.instruction), change.operand + 1,
+                       change.before, change.after);
+}
+
+std::string applyChange(Function& work, const TargetEdit& change)
+{
+    for (auto& edge : work.blocks.at(change.block).back().exits) {
+        if (edge.kind != change.kind || edge.target != change.before)
+            continue;
+        edge.target = change.after;
+        return std::format("{} {}: {} → {}", hex(change.block), edgeName(change.kind),
+                           hex(change.before), hex(change.after));
+    }
+    throw std::invalid_argument("Original edge not found at " + hex(change.block));
+}
+} // namespace
+
+SnapshotId Session::commitEdit(SnapshotId base, const Edit& edit, std::optional<SnapshotId> source)
 {
     const auto& src = at(base);
     if (cursor_ != base)
         throw std::invalid_argument("Snapshot changed since edit started");
+    Function function = *src.function;
+    auto detail = std::visit([&](const auto& op) { return applyChange(function, op); }, edit);
+    if (source)
+        detail = std::format("Replay #{} · {}", *source, detail);
     if (*src.function == function)
         throw std::invalid_argument("No change");
     Snapshot result;
     result.parent = base;
     result.action = "Edit";
+    result.edit = edit;
     result.detail = std::move(detail);
     result.plan = src.plan;
     result.next = src.next;
@@ -167,36 +209,22 @@ SnapshotId Session::commitEdit(SnapshotId base, Function function, std::string d
     return publish(std::move(result));
 }
 
-SnapshotId Session::edit(SnapshotId base, const ConstantEdit& change)
+SnapshotId Session::edit(SnapshotId base, const Edit& change)
 {
-    if (change.after > UINT32_MAX)
-        throw std::invalid_argument("Out of range for u32");
-    Function work = *at(base).function;
-    for (auto& [_, block] : work.blocks) {
-        for (auto& inst : block) {
-            if (inst.address != change.instruction)
-                continue;
-            auto& arg = inst.args.at(change.operand);
-            if (!arg.name.empty() || arg.value != change.before)
-                throw std::invalid_argument("Expected original literal at " + hex(change.instruction));
-            arg.value = static_cast<std::uint32_t>(change.after);
-            return commitEdit(base, std::move(work), std::format("{} arg{}: {} → {}",
-                hex(change.instruction), change.operand, change.before, change.after));
-        }
-    }
-    throw std::invalid_argument("Instruction not found");
+    return commitEdit(base, change, {});
 }
 
-SnapshotId Session::edit(SnapshotId base, const TargetEdit& change)
+SnapshotId Session::replay(SnapshotId base, SnapshotId source)
 {
-    Function work = *at(base).function;
-    for (auto& edge : work.blocks.at(change.block).back().exits) {
-        if (edge.kind != change.kind || edge.target != change.before)
-            continue;
-        edge.target = change.after;
-        return commitEdit(base, std::move(work), std::format("{} {}: {} → {}",
-            hex(change.block), edgeName(change.kind), hex(change.before), hex(change.after)));
+    const auto& original = at(source);
+    if (!original.edit || !original.parent)
+        throw std::invalid_argument("请选择一条有编辑记录的用户假设作为对比基准");
+    if (const auto* op = std::get_if<ConstantEdit>(&*original.edit)) {
+        const auto& previous = instructionAt(*at(*original.parent).function, op->instruction);
+        const auto& target = instructionAt(*at(base).function, op->instruction);
+        if (target.op != previous.op || target.destination != previous.destination)
+            throw std::invalid_argument("IR changed at " + hex(op->instruction));
     }
-    throw std::invalid_argument("Original edge not found");
+    return commitEdit(base, *original.edit, source);
 }
 } // namespace refract
