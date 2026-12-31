@@ -1,0 +1,5 @@
+add_library(refract_image STATIC src/image.cpp)
+add_library(Refract::Image ALIAS refract_image)
+target_compile_features(refract_image PUBLIC cxx_std_17)
+target_include_directories(refract_image PUBLIC include)
+target_compile_options(refract_image PRIVATE /W4 /permissive- /utf-8)

@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 
 cmake_path(GET CMAKE_CURRENT_LIST_DIR PARENT_PATH repo)
-set(consumer_build "out/build/consumer")
+set(consumers consumer loader-consumer)
 
 function(refract_verify_step)
     execute_process(
@@ -14,14 +14,22 @@ function(refract_verify_step)
 endfunction()
 
 refract_verify_step("${CMAKE_COMMAND}" --preset windows-x64)
-refract_verify_step("${CMAKE_COMMAND}" -S tests/consumer -B "${consumer_build}"
-    -G "Visual Studio 17 2022" -A x64 "-DREFRACT_PACKAGES_DIR:PATH=${repo}/out/packages")
+foreach(consumer IN LISTS consumers)
+    set(packages)
+    if(consumer STREQUAL "consumer")
+        set(packages "-DREFRACT_PACKAGES_DIR:PATH=${repo}/out/packages")
+    endif()
+    refract_verify_step("${CMAKE_COMMAND}" -S "tests/${consumer}" -B "out/build/${consumer}"
+        -G "Visual Studio 17 2022" -A x64 ${packages})
+endforeach()
 
 foreach(config IN ITEMS Debug Release)
     string(TOLOWER "${config}" suffix)
     refract_verify_step("${CMAKE_COMMAND}" --build --preset "windows-x64-${suffix}")
     refract_verify_step("${CMAKE_CTEST_COMMAND}" --preset "windows-x64-${suffix}")
-    refract_verify_step("${CMAKE_COMMAND}" --build "${consumer_build}" --config "${config}")
-    refract_verify_step("${CMAKE_CTEST_COMMAND}" --test-dir "${consumer_build}"
-        -C "${config}" --output-on-failure --no-tests=error)
+    foreach(consumer IN LISTS consumers)
+        refract_verify_step("${CMAKE_COMMAND}" --build "out/build/${consumer}" --config "${config}")
+        refract_verify_step("${CMAKE_CTEST_COMMAND}" --test-dir "out/build/${consumer}"
+            -C "${config}" --output-on-failure --no-tests=error)
+    endforeach()
 endforeach()
