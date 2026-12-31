@@ -8,8 +8,8 @@ Refract 是面向 Windows 的交互式二进制静态分析平台，重点研究
 
 ## 查看项目文档
 
-- 当前评审 [M1 详细设计说明书 v0.1](docs/m1-design.md) 和 [M1 测试计划 v0.1](docs/m1-test-plan.md)。先看[接口的兼容范围](docs/m1-design.md#更换实现时调用方能保持什么不变)，再看[如何验证替换](docs/m1-test-plan.md#验证模块替换和独立复用)。
-- [总体架构设计说明书 v0.2](docs/architecture.md) 的模块划分和依赖关系已确认。可查看[模块依赖总图](docs/architecture.md#模块总览与依赖方向)和 [M1 的七个节点](docs/architecture.md#打开文件和浏览函数需要哪些模块)。
+- [总体架构设计说明书 v0.3](docs/architecture.md) 正在评审。[模块依赖总图](docs/architecture.md#模块总览与依赖方向)沿用已确认的划分，新增[变更影响与职责分配](docs/architecture.md#如何限制一次改动的影响)。
+- [M1 详细设计说明书 v0.2](docs/m1-design.md) 和 [M1 测试计划 v0.2](docs/m1-test-plan.md) 正在评审。可从[设计原则复核](project/development.md#本次如何复核软件设计原则)按问题查找接口和测试。
 - [需求分析书 v0.3](docs/requirements.md) 记录已确认的首版范围、使用场景和验收依据。
 - 查找各阶段的交付内容、测试输入和预期结果，请查看[里程碑与验收样例](project/roadmap.md)。
 - 编写或评审文档时，参考[文档编制标准](project/development.md#文档编制标准)和[需求与验收对照](project/development.md#需求与验收对照)。

@@ -4,7 +4,7 @@
 
 ## 当前阶段
 
-**当前评审 [M1 详细设计说明书 v0.1](../docs/m1-design.md) 和 [M1 测试计划 v0.1](../docs/m1-test-plan.md)。** [需求分析书 v0.3](../docs/requirements.md)的 D1 至 D3 和 A 至 C、[总体设计 v0.2](../docs/architecture.md)的 R1 至 R3、模块划分和依赖均已确认。模块评审依据为 `61d9342`。M1 公开接口、兼容范围及 LIEF 接入方式仍属提案。
+**当前评审[总体架构 v0.3](../docs/architecture.md)、[M1 详细设计 v0.2](../docs/m1-design.md) 和 [M1 测试计划 v0.2](../docs/m1-test-plan.md)。** [需求分析书 v0.3](../docs/requirements.md)的 D1 至 D3 和 A 至 C、总体设计的 R1 至 R3 以及 `61d9342` 的模块划分与依赖已确认。新增职责约定、M1 接口、兼容范围和 LIEF 接入仍属提案。
 
 | 状态 | 内容与依据 |
 | --- | --- |
@@ -14,7 +14,7 @@
 
 ## 用户要求继续时的下一步
 
-先按[M1 详细设计与测试评审](../project/development.md#m1-详细设计与测试评审)记录用户意见。按[软件设计原则](../project/development.md#软件设计原则)复核模块职责、依赖和替换测试。优先复用成熟开源库。评审后先做 Image 和 Loader 的 BIN 路径，保留 Decoder 独立构建能力。
+先按[设计原则复核](../project/development.md#本次如何复核软件设计原则)和[M1 详细设计与测试评审](../project/development.md#m1-详细设计与测试评审)记录用户意见。重点确认接口兼容范围、BIN 预览和任务发布规则。优先复用成熟开源库。评审后先做 Image 和 Loader 的 BIN 路径，保留 Decoder 独立构建能力。
 
 1. 实现只读地址视图与 BIN 选项。用独立调用工程复现 T03 的 `0x400020` 对应 `0x120` 和 T04 的 `0x400200` 越界。检查区间上限和旧视图生命周期。
 2. 依评审结论接入 PE、ELF 和 T01、T02。保持加载器内部的适配边界，不把解析库带入解码工程。
@@ -26,6 +26,6 @@
 
 M1 前期独立试验通过。CMake 校验并提取 LIEF 1.0.0 win64 SDK，使用 Release、`/MT` 私有适配 DLL，Debug 与 Release 调用方读取 4 个自建 PE、ELF 输入的元数据一致。无节表 ELF 有提示。见[范围与限制](../docs/m1-test-plan.md#本次试验记录)。尚未修改工程依赖或实现正式加载器。
 
-已运行 `cmake -P cmake/Verify.cmake` 复查 M0。主工程的 `toolchain` 和独立工程的 `decoder_consumer` 均通过 Debug 和 Release。T01 至 T05 尚未正式执行。
+本轮已核对 21 个需求与决定编号、依赖图和模块表。首版的 19 条直接依赖、M1 的 7 条直接依赖与已确认基线一致。已运行 `cmake -P cmake/Verify.cmake` 复查 M0，`toolchain` 和 `decoder_consumer` 均通过 Debug 和 Release。M1 的 T01 至 T05、接口替换与构建边界检查仍未执行。
 
 交接时直接更新上述状态和下一步，写明实际通过或失败的检查、阻塞原因及复现方法。保留仍待解决的事项，不要复制整段聊天记录。

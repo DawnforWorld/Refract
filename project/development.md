@@ -71,7 +71,7 @@ Refract 采用 [GitHub Docs 风格指南](https://docs.github.com/zh/contributin
 
 ### 总体设计评审
 
-[总体架构设计说明书 v0.2](../docs/architecture.md) 以需求范围确认提交 [`9bf6996`](https://github.com/DawnforWorld/Refract/commit/9bf6996f8cfafc8dd7d057dc6415b5294147d7a0) 为依据。用户已确认 [v0.1 评审稿](https://github.com/DawnforWorld/Refract/blob/b5336f2537712c1fb55813463438ef62e1d2e103/docs/architecture.md)的三项取舍。下表只记录设计决定，实测状态见上表。
+[总体架构设计说明书 v0.3](../docs/architecture.md) 以需求范围确认提交 [`9bf6996`](https://github.com/DawnforWorld/Refract/commit/9bf6996f8cfafc8dd7d057dc6415b5294147d7a0) 为依据。用户已确认 [v0.1 评审稿](https://github.com/DawnforWorld/Refract/blob/b5336f2537712c1fb55813463438ef62e1d2e103/docs/architecture.md)的三项取舍。下表只记录设计决定，实测状态见上表。
 
 | 评审项 | 关联需求 | 已确定的行为 | 状态 |
 | --- | --- | --- | --- |
@@ -79,11 +79,23 @@ Refract 采用 [GitHub Docs 风格指南](https://docs.github.com/zh/contributin
 | R2 缺少前提 | F3、F4、Q4 | [步骤编排](../docs/architecture.md#如何查看和重排分析步骤)可补算并记录只读分析，缺少必要变换时暂停，保留用户排序 | 已确认 |
 | R3 保存工程 | D3、F6、Q3 | [工程恢复](../docs/architecture.md#工程保存什么重开时如何恢复)默认不附完整原文件，文件缺失时可查看已保存结果，重算需关联匹配输入 | 已确认 |
 
-用户已确认 [v0.2 评审稿](https://github.com/DawnforWorld/Refract/blob/61d934210efba142baed8ebe41d97d28ac1d10bf/docs/architecture.md)的模块划分和依赖关系。M1 至 M3 实现后再按阶段核对实际 CMake 目标、第三方依赖和独立构建结果。
+用户已确认 [v0.2 评审稿](https://github.com/DawnforWorld/Refract/blob/61d934210efba142baed8ebe41d97d28ac1d10bf/docs/architecture.md)的模块划分和依赖关系。v0.3 保留这些决定，新增的职责分配和替换约定待评审。M1 至 M3 实现后再按阶段核对实际构建和运行结果。
+
+### 本次如何复核软件设计原则
+
+[原设计](https://github.com/DawnforWorld/Refract/tree/ff37ea92c321fb578f82c089be422c669216677c/docs)已分开界面与核心，并要求用独立调用方验证解码器。下表列出仍需补足的地方，供本轮评审。所有新增验证均待实现后执行。
+
+| 原则与发现 | 建议采用的设计 | 如何验证 |
+| --- | --- | --- |
+| 单一职责与高内聚。会话与算法之间的决策权不够明确。 | [任务只提交候选，会话负责发布](../docs/architecture.md#会话怎样保持职责集中) | [控制完成顺序](../docs/m1-test-plan.md#让任务按指定顺序结束)，确认过期任务无法切换结果 |
+| 低耦合与依赖倒置。依赖图没有标出哪些类型向调用方公开。 | [限制公开依赖](../docs/m1-design.md#哪些依赖对调用方可见)，具体后端留在实现内 | [核对头文件和目标依赖](../docs/m1-test-plan.md#核对实际依赖方向)，单独构建各核心调用方 |
+| 信息隐藏与接口隔离。视图缺少明确的模式来源，图查询未区分空结果与错误。 | [视图绑定模式](../docs/m1-design.md#image-怎样定位并读取字节)，[图只接受块和边](../docs/m1-design.md#graph-只验证结构和回答查询) | [T03.3 换模式](../docs/m1-test-plan.md#核对预览和指令模式)和[独立图查询](../docs/m1-test-plan.md#单独验证图查询) |
+| 开放扩展与行为兼容。替换测试缺少可操作的接入位置。 | [明确模块内部的替换方式](../docs/m1-design.md#实现在哪里替换) | [固定调用方和预期](../docs/m1-test-plan.md#验证模块替换和独立复用)，另验[错误处理](../docs/m1-test-plan.md#检查解码失败是否被误判) |
+| 简单与可测试。预览与正式打开可能重复校验或重读文件。 | [共用校验并复用候选](../docs/m1-design.md#bin-预览何时失效) | [T03、T04](../docs/m1-test-plan.md#t03-和-t04-验证原始字节与失败处理)复查预览失效与无效起点 |
 
 ### M1 详细设计与测试评审
 
-[M1 详细设计说明书 v0.1](../docs/m1-design.md) 和 [M1 测试计划 v0.1](../docs/m1-test-plan.md) 正在评审。沿用 T01 至 T05，子项只细化已有用例。下表记录方案与证据的对应关系，不改变需求编号。
+[M1 详细设计说明书 v0.2](../docs/m1-design.md) 和 [M1 测试计划 v0.2](../docs/m1-test-plan.md) 正在评审。沿用 T01 至 T05，子项只细化已有用例。下表记录方案与证据的对应关系，不改变需求编号。
 
 | 相关需求 | 设计依据 | 验证方式 |
 | --- | --- | --- |
