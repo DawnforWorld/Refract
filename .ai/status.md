@@ -4,28 +4,28 @@
 
 ## 当前阶段
 
-**当前进入 M1 实现。[总体架构 v0.3](../docs/architecture.md)、[M1 详细设计 v0.2](../docs/m1-design.md) 和 [M1 测试计划 v0.2](../docs/m1-test-plan.md)。** [需求分析书 v0.3](../docs/requirements.md)的 D1 至 D3 和 A 至 C、总体设计的 R1 至 R3 以及 `61d9342` 的模块划分与依赖已确认。用户已确认 `8c0dca9` 的职责约定、M1 接口、兼容范围、LIEF 接入方式和测试计划。
+**当前进行 M1，已完成只读地址视图和显式 BIN 加载。** 用户已确认[需求 v0.3](../docs/requirements.md)、[总体架构 v0.3](../docs/architecture.md)、[M1 详细设计 v0.2](../docs/m1-design.md)和[M1 测试计划 v0.2](../docs/m1-test-plan.md)。最新评审基线为 `8c0dca9`，含接口兼容范围、LIEF 接入方式、预览与发布规则。
 
 | 状态 | 内容与依据 |
 | --- | --- |
-| 已验证 | CMake 获取依赖、C++17、x86/x64 指令解码、Qt 离屏控件和日志，以及不依赖 Qt 的独立调用。见 [集成测试](../tests/toolchain.cpp)和[调用方测试](../tests/consumer/main.cpp) |
-| 待实现 | 三种文件的加载与映射、完整桌面界面、图分析、自研 IR、Pass 编排、快照与方案切换。现有解码器只接收字节、模式和地址 |
+| 已验证 | M0 解码与构建。M1 已提供 `Refract::Image` 和 `Refract::Loader`，支持只读 BIN 文件及字节、双向定位、错误诊断、保留视图与片段。[实测记录](../docs/m1-test-plan.md#首批实现验证结果) |
+| 待实现 | PE、ELF 结构化加载、结构化解码、函数、图、会话和桌面界面。后续增加自研 IR、Pass 编排、快照与方案切换 |
 | 后续可选 | 调试器、模拟执行、运行记录、Python 自动化。首版静态分析不依赖这些功能 |
 
 ## 用户要求继续时的下一步
 
-按[设计原则复核](../project/development.md#本次如何复核软件设计原则)和[M1 测试计划](../docs/m1-test-plan.md)实施，先做 Image 和 Loader 的 BIN 路径，保留 Decoder 独立构建能力。
+按[详细设计](../docs/m1-design.md#哪些工作交给开源库)把 PE 和 ELF 的结构化加载接入 `Loader`。保留显式 BIN 路径，不把格式解析器带入 `Image`、`Decoder`。
 
-1. 实现只读地址视图与 BIN 选项。用独立调用工程复现 T03 的 `0x400020` 对应 `0x120` 和 T04 的 `0x400200` 越界。检查区间上限和旧视图生命周期。
-2. 依评审结论接入 PE、ELF 和 T01、T02。保持加载器内部的适配边界，不把解析库带入解码工程。
+1. 由 CMake 校验 LIEF 的预编译包，创建私有 Release、`/MT` 适配 DLL，验证两种调用方、版本与容量检查、适配器缺失时仍能使用 BIN。
+2. 按 T01、T02 实现格式识别、记录校验、映射和入口。补齐 T04 的异常文件与解析替换测试。沿用 `Image::create`、`check_start` 和已公开的加载入口。
 3. 补充结构化解码、函数和图、会话与界面，保留 `decode_x86`。按 T05 和 R1 核对路径、联动与被调函数。
 
 每步交付对应自动化用例、独立调用验证和实际结果。先前的临时试验不能代替工程内的可重复测试。
 
 ## 最近验证与交接方法
 
-M1 前期独立试验通过。CMake 校验并提取 LIEF 1.0.0 win64 SDK，使用 Release、`/MT` 私有适配 DLL，Debug 与 Release 调用方读取 4 个自建 PE、ELF 输入的元数据一致。无节表 ELF 有提示。见[范围与限制](../docs/m1-test-plan.md#本次试验记录)。尚未修改工程依赖或实现正式加载器。
+M1 前期独立试验通过。CMake 校验并提取 LIEF 1.0.0 win64 SDK，使用 Release、`/MT` 私有适配 DLL，Debug 与 Release 调用方读取 4 个自建 PE、ELF 输入的元数据一致。无节表 ELF 有提示。见[范围与限制](../docs/m1-test-plan.md#本次试验记录)。尚未将 LIEF 接入正式构建。
 
-本轮已核对 21 个需求与决定编号、依赖图和模块表。首版的 19 条直接依赖、M1 的 7 条直接依赖与已确认基线一致。已运行 `cmake -P cmake/Verify.cmake` 复查 M0，`toolchain` 和 `decoder_consumer` 均通过 Debug 和 Release。M1 的 T01 至 T05、接口替换与构建边界检查仍未执行。
+`98753fe` 已运行 `cmake -P cmake/Verify.cmake`，Debug 和 Release 各通过 7 项测试。已在全新目录验证 `Image`、`Loader` 和独立加载工程，以及文档的 C++17 示例。已通过 T03、T04 的部分模块检查，完整会话、桌面与 T01、T02、T05 仍未验收。
 
 交接时直接更新上述状态和下一步，写明实际通过或失败的检查、阻塞原因及复现方法。保留仍待解决的事项，不要复制整段聊天记录。

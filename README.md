@@ -2,7 +2,7 @@
 
 Refract 是面向 Windows 的交互式二进制静态分析平台，重点研究反混淆与虚拟化代码的语义恢复。
 
-**当前可以构建并测试 x86 和 x64 指令解码模块。** 这项工作属于第一个里程碑（M0）。文件加载器和桌面浏览功能尚未实现。
+**当前可以在 Windows 上用 C++ 只读打开 BIN 文件或内存字节，在文件偏移与映射地址之间双向定位，并用 x86 或 x64 模式解码。** PE、ELF 的结构化加载和桌面浏览仍待实现。
 
 首版计划支持 PE、ELF 和原始 BIN 文件。届时，你可以从入口或指定地址开始，在 Qt 界面中查看汇编和控制流图，调整分析步骤（Pass）的顺序并比较中间结果。修改常量或分支目标后，可以重新分析或回到修改前的版本。整个流程无需运行目标程序或编写脚本。
 
@@ -24,7 +24,7 @@ Refract 是面向 Windows 的交互式二进制静态分析平台，重点研究
 cmake -P cmake/Verify.cmake
 ```
 
-脚本依次验证 Debug 和 Release 配置，遇到失败就停止。成功时，主工程的 `toolchain` 和独立调用工程的 `decoder_consumer` 在两种配置下均显示 `Passed`。
+脚本依次验证 Debug 和 Release，遇到失败就停止。每种配置包含主工程的 5 项测试、独立解码工程的 `decoder_consumer` 和独立加载工程的 `loader_consumer`。覆盖范围见[M1 实测记录](docs/m1-test-plan.md#首批实现验证结果)。
 
 ### 单独验证主工程
 
@@ -40,9 +40,34 @@ ctest --preset windows-x64-debug -V
 
 [集成测试](tests/toolchain.cpp) 用两种模式解码固定字节 `48 89 D8`，把结果写入 Qt 文本控件并通过 spdlog 输出。32 位模式应得到 `dec eax` 和 `mov eax, ebx`，64 位模式应得到 `mov rax, rbx`。测试仅解码这些字节，不执行它们。
 
+### 单独验证 BIN 地址映射
+
+只需要地址映射时，可以在 Visual Studio 2022 的 x64 工具环境下单独构建[加载示例](tests/loader-consumer/main.cpp)。这个工程不下载第三方库。
+
+```powershell
+cmake -S tests/loader-consumer -B out/build/loader-consumer -G "Visual Studio 17 2022" -A x64
+cmake --build out/build/loader-consumer --config Release
+ctest --test-dir out/build/loader-consumer -C Release -V --no-tests=error
+```
+
+示例将 `0x200` 字节映射到 `0x400000`。应看到以下两项结果。
+
+```text
+T03: 0x400020 -> 0x120 -> 0x400020
+T04: 0x400200 -> InvalidStart, previous view retained
+```
+
+外部工程在 `add_subdirectory` 前设置 `REFRACT_COMPONENTS`，再链接相应目标。默认仍只引入解码器。目标的选择方式见[最小调用示例](docs/m1-design.md#如何在另一个工程中验证接口)。
+
+| 需要的功能 | 组件与链接目标 | 调用方式 |
+| --- | --- | --- |
+| 自行提供映射区间 | `Image`、`Refract::Image` | [创建视图](modules/image/include/refract/image.hpp)，查询地址、来源或受限字节片段 |
+| 打开 BIN | `Loader`、`Refract::Loader` | [加载文件或内存](modules/loader/include/refract/loader.hpp)，显式选择 `Options::raw_x86()` 或 `Options::raw_x64()`。自动引入 `Image` |
+| 只解码字节 | `Decoder`、`Refract::Decoder` | 调用 `decode_x86`，部署 Capstone |
+
 ### 构建目录和依赖
 
-主工程在 `out/build/windows-x64/` 下构建，独立调用工程在 `out/build/consumer/` 下构建。[CMake 依赖配置](cmake/Dependencies.cmake) 校验压缩包的 SHA-256，首次解压后复用 `out/packages/`。
+主工程在 `out/build/windows-x64/` 下构建，两个独立调用工程分别在 `out/build/consumer/` 和 `out/build/loader-consumer/` 下构建。[CMake 依赖配置](cmake/Dependencies.cmake) 校验压缩包的 SHA-256，首次解压后复用 `out/packages/`。
 
 | 依赖 | 使用方式 |
 | --- | --- |

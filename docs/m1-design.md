@@ -18,7 +18,7 @@
 
 [总体架构](architecture.md#打开文件和浏览函数需要哪些模块)沿用已确认的七个节点和依赖。R1 要求保留调用关系，选中已知目标后单独打开被调函数。[需求分析书](requirements.md#打开文件并定位代码)中的 D1、L1 至 L4、F1、F2 的汇编与图联动，以及 Q1、Q2、Q5 是本阶段的依据。
 
-目前可用的模块是 [Decoder](../modules/decoder/include/refract/decoder.hpp)。中间表示、步骤编排、编辑和保存工程留到后续阶段。验收依据见 [M1 测试计划](m1-test-plan.md)。
+已实现 [Image](../modules/image/include/refract/image.hpp)、[Loader 的 BIN 路径](../modules/loader/include/refract/loader.hpp)和 [Decoder 的连续解码](../modules/decoder/include/refract/decoder.hpp)。PE、ELF、单条结构化解码、函数图、会话和桌面界面仍待实现。实测范围见 [M1 测试计划](m1-test-plan.md#首批实现验证结果)。
 
 ### 推荐的第一项替换试验
 
@@ -347,10 +347,13 @@ std::vector<Event> take_events();
 
 ## 如何在另一个工程中验证接口
 
-以下是建议的最小调用方式。除旧解码接口外，M1 目标和头文件仍待实现。独立工程沿用[现有调用方的构建方式](../tests/consumer/CMakeLists.txt)，继续使用 C++17。示例从内存装入一个 BIN，无需 Qt。
+[独立调用工程](../tests/loader-consumer/CMakeLists.txt)使用 C++17，从内存加载 BIN，检查双向定位和越界处理。先指定 `Loader` 组件，`Image` 随之引入。以下示例假设当前目录下有 `Refract` 源码。
 
 ```cmake
-# 调用工程已通过 add_subdirectory 引入 Refract
+cmake_minimum_required(VERSION 3.24)
+project(ViewExample LANGUAGES CXX)
+set(REFRACT_COMPONENTS Loader)
+add_subdirectory(Refract)
 add_executable(view_example main.cpp)
 target_link_libraries(view_example PRIVATE Refract::Loader)
 ```
@@ -383,6 +386,10 @@ int main() {
 ```
 
 `raw_x64()` 显式选择模式。调用方可以在装入前修改其他参数。`locate` 直接返回含位置类别和可选偏移的值。预期退出码为 0。把起点改为 `0x400200` 后，加载应返回 `InvalidStart`，示例退出码为 1。
+
+直接传入 `Options{}` 表示自动识别。在当前只实现 BIN 的版本中，非空输入自动识别返回 `UnknownFormat`。使用 `Options::raw()` 时必须另设 `mode`，也可直接用 `raw_x86()` 或 `raw_x64()`。`raw_range()` 返回已校验的首末地址、偏移和长度。调用方保留返回的 `LoadedImage` 即可使用同一份字节，文件被替换后也不会重读。
+
+`Input` 的标识只区分进程中的不同采集，同一次采集可创建多份视图。每次成功创建新视图都会分配新映射版本。复制视图保留原标识和版本。`regions()` 的引用依赖视图存活，`Location::sources` 是该清单中从零开始的编号。文件片段拥有独立的只读引用，使用 `data()` 时须保留片段。补零片段的 `size()` 可以非零，`data()` 为空。
 
 ### 按依赖顺序实现
 
