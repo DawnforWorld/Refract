@@ -4,7 +4,9 @@ Refract 是面向 Windows 的交互式二进制**静态分析**项目，重点�
 
 首版计划在 Windows 上打开 **PE、ELF 和原始 BIN**，先分析 x86、x64。用户从文件入口或指定地址开始，在 Qt 界面里查看汇编与控制流图，调整分析步骤（Pass）的顺序，逐步比较结果。可修改常量和分支目标，重新分析并回到修改前的版本。整个流程无需运行目标程序或编写脚本。
 
-**当前进度为 M0 工具链验证。** 已验证 C++17、解码模块和跨工程调用。文件加载、桌面应用、图算法与自研 IR 尚未实现。
+## 接手项目
+
+先读 [AGENTS.md](AGENTS.md) 了解协作约定，再看[项目交接页](docs/status.md)确认已完成的工作和下一步。不会自动加载项目指引的工具，可以直接要求它阅读这两个文件。
 
 ## 设计文档
 
@@ -17,7 +19,15 @@ Refract 是面向 Windows 的交互式二进制**静态分析**项目，重点�
 
 ## 在 Windows 上复现 M0
 
-安装 Visual Studio 2022 的 x64 C++ 工具、Windows SDK 和 CMake 3.24 或更新版本。在项目根目录执行以下命令。首次配置需要联网，不用预装 Qt、Python 或额外的包管理器。
+安装 Visual Studio 2022 的 x64 C++ 工具、Windows SDK 和 CMake 3.24 或更新版本。首次配置需要联网，不用预装 Qt、Python 或额外的包管理器。
+
+在项目根目录执行以下命令，依次构建和测试主工程、独立调用工程的 Debug 与 Release，任一步失败即停止。
+
+```powershell
+cmake -P cmake/Verify.cmake
+```
+
+仅验证主工程时可分步运行。
 
 ```powershell
 cmake --preset windows-x64
