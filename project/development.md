@@ -32,7 +32,7 @@ Refract 采用 [GitHub Docs 风格指南](https://docs.github.com/zh/contributin
 ### 从草案到确认
 
 1. 在**草案**中记录备选方案和未决问题。进入正式评审时，将内容整理到 `docs/` 的对应正文，标注版本、范围与“评审中”。
-2. 在**评审中**逐项记录已确认和待决定的范围。部分确认只对相应条目生效。例如需求分析书中的 D1 至 D3 已确认，v0.3 的评审项 A 至 C 仍为建议。
+2. 在**评审中**逐项记录已确认和待决定的范围。部分确认只对相应条目生效。确认需求范围后，仍需单独评审设计取舍和核对测试结果。
 3. 记录**已确认**的范围、依据和对应 Git 版本，供后续设计和验收使用。内容变化按下文的变更规则处理。判定功能是否通过验收时，查阅实际测试记录。
 
 ## 需求与验收对照
@@ -62,6 +62,6 @@ Refract 采用 [GitHub Docs 风格指南](https://docs.github.com/zh/contributin
 
 ## 已确认的范围和工具链
 
-首版采用 v0.1 中 D1、D2、D3 的建议。PE、ELF、BIN 共用地址定位要求。首版不自动推断无头 BIN 的平台和指令模式。
+首版沿用 D1 至 D3。用户已确认 [v0.3 的 A 至 C](../docs/requirements.md#已确认的首版范围)。A 确定 L1 至 L4 的文件范围，B 确定 L3 的初始参数，C 确定 M1 的首批验收用例 T01 至 T05。首版不自动推断无头 BIN 的平台和指令模式。
 
 项目以 C++17 为基线，满足 [Qt 6 最低要求](https://doc.qt.io/qt-6.12/cpp20-overview.html)。解码输入由 [C++20 的 `std::span`](https://learn.microsoft.com/en-us/cpp/standard-library/span-class) 改为只读的 `refract::ByteView`。数组和向量的调用方式不变，连续缓冲区可以传 `{ptr, length}`。原有二进制调用方需重新构建。
