@@ -37,7 +37,7 @@ cmake --build --preset windows-x64-debug
 ctest --preset windows-x64-debug -V
 ```
 
-[CMake 依赖配置](cmake/Dependencies.cmake) 校验压缩包的 SHA-256，首次解压后复用 `out/packages`。两种构建只生成本工程的库和测试程序。
+主工程和独立调用工程各自在 `out/build/windows-x64/` 和 `out/build/consumer/` 下构建。[CMake 依赖配置](cmake/Dependencies.cmake) 校验压缩包的 SHA-256，首次解压后复用 `out/packages/`。两种构建只生成本工程的库和测试程序。
 
 | 依赖 | 使用方式 |
 | --- | --- |
@@ -52,7 +52,7 @@ ctest --preset windows-x64-debug -V
 通过 `add_subdirectory` 引用 Refract 根目录，链接 `Refract::Decoder`。作为子工程时默认只引入解码所需的 Capstone。[公开接口](modules/decoder/include/refract/decoder.hpp) 最低要求 C++17。输入使用只读字节视图，支持连续字节容器及“指针和长度”，不复制输入。调用期间由调用方保管源数据，返回结果拥有自己的指令文本。参考[独立工程](tests/consumer/CMakeLists.txt)将运行需要的 DLL 复制到程序目录。
 
 ```powershell
-cmake -S tests/consumer -B out/consumer -G "Visual Studio 17 2022" -A x64
-cmake --build out/consumer --config Release
-ctest --test-dir out/consumer -C Release --output-on-failure
+cmake -S tests/consumer -B out/build/consumer -G "Visual Studio 17 2022" -A x64 "-DREFRACT_PACKAGES_DIR:PATH=$PWD/out/packages"
+cmake --build out/build/consumer --config Release
+ctest --test-dir out/build/consumer -C Release --output-on-failure
 ```
