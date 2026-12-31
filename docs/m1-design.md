@@ -18,7 +18,7 @@
 
 [总体架构](architecture.md#打开文件和浏览函数需要哪些模块)沿用已确认的七个节点和依赖。R1 要求保留调用关系，选中已知目标后单独打开被调函数。[需求分析书](requirements.md#打开文件并定位代码)中的 D1、L1 至 L4、F1、F2 的汇编与图联动，以及 Q1、Q2、Q5 是本阶段的依据。
 
-[Loader](../modules/loader/include/refract/loader.hpp) 已支持 PE、ELF 与 BIN，三种输入共用 [Image](../modules/image/include/refract/image.hpp) 的地址视图。[Decoder](../modules/decoder/include/refract/decoder.hpp) 可以解码从视图中取得的连续字节。单条结构化解码、函数图、会话和桌面界面仍待实现。实测范围见 [M1 测试计划](m1-test-plan.md#结构化加载验证结果)。
+[Loader](../modules/loader/include/refract/loader.hpp) 已支持 PE、ELF 与 BIN，三种输入共用 [Image](../modules/image/include/refract/image.hpp) 的地址视图。`Decoder` 已提供连续反汇编和[单条结构化指令](#新增单条解码入口)。函数分析、图、会话和桌面界面仍待实现。实测范围见[文件加载](m1-test-plan.md#结构化加载验证结果)与[单条解码](m1-test-plan.md#单条指令解码验证结果)。
 
 ### 推荐的第一项替换试验
 
@@ -220,7 +220,7 @@ auto decoded = refract::decode_x86(
 
 ### 新增单条解码入口
 
-在 `instruction.hpp` 中新增单条解码函数，返回一条结构化指令或停止原因。函数分析在调用处提取地址数值，解码模块无需包含 `image.hpp`。
+[`instruction.hpp`](../modules/decoder/include/refract/instruction.hpp) 的 `refract::decode_one` 只解码第一条指令。调用方传入字节、`X86Mode` 和这条指令的分析地址。解码模块无需包含 `image.hpp`。示例见[只链接解码器的独立工程](../tests/instruction-consumer/main.cpp)。
 
 ```cpp
 StepResult decode_one(ByteView bytes, X86Mode mode,
@@ -234,7 +234,27 @@ StepResult decode_one(ByteView bytes, X86Mode mode,
 | 无法解码 | 停止地址及 `Undecodable`，有确切依据时附加截断或非法编码说明 | 保留此前的有效指令，当前路径停止。禁止跳过一个字节继续猜测。 |
 | 后端失败 | `BackendFailure` 和诊断 | 终止任务，保留原快照，不能把故障表示为路径正常结束。 |
 
-`StepResult` 只含成功、无法解码、参数错误或后端失败中的一种。空输入返回 `Undecodable`，长度非零且指针为空时返回 `InvalidInput`。指令拥有字节和操作数。Capstone 对象不离开实现。若后端不能可靠区分截断和非法编码，界面显示“无法继续解码”和停止地址。
+`StepResult` 用 `ok()` 区分成功和失败。成功时 `value()` 返回 `DecodedInstruction`。失败时 `error()` 返回带 `code`、`address` 和 `reason` 的 `DecodeError`。空输入返回 `Undecodable`。非零长度的空指针、无效模式或超出模式范围的起始地址返回 `InvalidInput`。后端无法可靠地区分截断和非法编码时，只报告停止地址。
+
+#### 读取结构化结果
+
+| 查询 | 返回内容与边界 |
+| --- | --- |
+| `address`、`bytes`、`size()` | 返回首字节地址和自有字节副本。长度取自副本。只向后端传入地址空间内至多 `max_x86_instruction_size` 个字节，当前为 15。 |
+| `mnemonic`、`operand_text` | 用于显示汇编。控制流和操作数直接从后端详情转换。 |
+| `operands` | 每个操作数的 `value` 保存 `RegisterOperand`、`ImmediateOperand` 或 `MemoryOperand`。`width_bits` 是已知的逻辑位宽。立即数编码可能更短。内存项给出可选的段、基址、索引寄存器，以及比例和有符号位移。 |
+| `flow`、`can_fall_through()` | 顺序、条件分支和调用允许顺序继续。无条件跳转、返回和未知转移不允许。调用的顺序路径只表示可能返回。是否有可读取的下一地址仍由 `Function` 判断。 |
+| `direct_target` | 直接近跳转和近调用给出已换算的分析地址，地址零有效。寄存器、内存和需要段信息的远转移没有可直接使用的线性目标。返回指令的栈调整量也不作为目标。 |
+
+例如，在 `0x401022` 解码 `74 06` 得到条件跳转，目标为 `0x40102A`，顺序后继为 `0x401024`。解码 `FF E0` 得到无条件间接跳转，操作数在 x86 下是 `eax`，在 x64 下是 `rax`。目标未知，不能自行连边。
+
+#### 为什么保留两个入口
+
+直接扩充原来的 `Instruction` 会让连续反汇编为每一条指令解析操作数并复制字节。两个入口共用[后端资源管理](../modules/decoder/src/capstone_decoder.hpp)，只有 `decode_one` 开启详情。旧调用方继续使用原有类型和异常约定。新结果拥有字节、文本和操作数，不借用后端缓冲区。
+
+函数分析会连续请求单条指令。[单条实现](../modules/decoder/src/instruction.cpp)在每个线程内按模式复用解码器，减少重复初始化，代价是已用过的模式会保留工作缓冲区直到线程退出。若未来需要按会话切换后端或释放资源，再评估显式上下文。届时仍需通过[线程隔离与失败测试](m1-test-plan.md#单条指令解码验证结果)。
+
+内部 `decode_one_with` 会校验成功记录的长度、地址和原始字节，也检查失败记录的停止地址。出现不一致时以调用方的地址报告 `BackendFailure`。后续 `Function` 可单独替换解码函数，因此仍需在接收结果时校验。
 
 ## Function 和 Graph 怎样构造单函数图
 

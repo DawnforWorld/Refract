@@ -85,8 +85,9 @@ Refract 采用 [GitHub Docs 风格指南](https://docs.github.com/zh/contributin
 | --- | --- | --- | --- |
 | Q1、Q5 | M0 解码与构建 | [独立调用方](../tests/consumer/main.cpp)和[集成测试](../tests/integration/toolchain.cpp)，Debug 与 Release | 当前模块已通过 |
 | Q1、Q5 | M1 地址视图和 BIN 的独立调用 | [加载工程](../tests/loader-consumer/CMakeLists.txt)和[实测记录](../docs/m1-test-plan.md#首批实现验证结果) | 已验证当前模块 |
-| Q1、Q2、Q5 | M1 模块依赖和公开接口 | [CMake 检查](../cmake/Architecture.cmake)、[边界实测](../docs/m1-test-plan.md#模块边界验证结果)与三个独立调用工程 | 已检查现有三个模块，完整七个节点待验 |
+| Q1、Q2、Q5 | M1 模块依赖和公开接口 | [CMake 检查](../cmake/Architecture.cmake)、[边界实测](../docs/m1-test-plan.md#模块边界验证结果)与四个独立调用工程 | 已检查现有三个模块，完整七个节点待验 |
 | D1、F1 | M1 分析起点与地址定位 | T01、T02、T03 覆盖入口、手动选址与偏移定位，T05 核对解码 | 已验证三种输入的定位、模式与首条指令 |
+| F1、Q1、Q2、Q5 | M1 单条解码与兼容性 | [结构化接口](../docs/m1-design.md#新增单条解码入口)、[独立示例](../tests/instruction-consumer/main.cpp)及 [T05 逐条验证](../docs/m1-test-plan.md#单条指令解码验证结果) | 已验证指令与错误处理，函数级替换待验 |
 | L1、L2、L3 | M1 三种输入的映射 | T01 验证 PE，T02 验证 ELF，T03 验证 BIN | 已验证[结构化映射](../docs/m1-test-plan.md#结构化加载验证结果)和 BIN 核心映射，界面待验 |
 | L4 | M1 异常输入 | T04 检查错误原因和原工程状态 | 已验证三种输入的加载错误和旧视图，原会话状态待验 |
 | F2、Q2 | M1 汇编与图、M2 表达式联动 | T05 核对跨格式的控制流。另验来源定位、接口替换和图形排版不触发重新分析 | 计划 |

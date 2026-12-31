@@ -2,7 +2,7 @@
 
 Refract 是面向 Windows 的交互式二进制静态分析平台，重点研究反混淆与虚拟化代码的语义恢复。
 
-**当前可以在 Windows x64 上只读打开 PE、ELF 和原始 BIN，在文件偏移与映射地址之间双向定位，并用 x86 或 x64 模式解码。** 可以运行[文件检查示例](#查看-pe-和-elf-的入口和映射)或调用 C++ 接口。单函数控制流图和桌面浏览仍待实现。
+**当前可以在 Windows x64 上只读打开 PE、ELF 和原始 BIN，在文件偏移与映射地址之间双向定位，并用 x86 或 x64 模式解码。** 可以运行[文件检查示例](#查看-pe-和-elf-的入口和映射)和[单条解码示例](#查看一条指令的操作数和跳转目标)，也可以直接调用 C++ 接口。单函数控制流图和桌面浏览仍待实现。
 
 首版计划支持 PE、ELF 和原始 BIN 文件。届时，你可以从入口或指定地址开始，在 Qt 界面中查看汇编和控制流图，调整分析步骤（Pass）的顺序并比较中间结果。修改常量或分支目标后，可以重新分析或回到修改前的版本。整个流程无需运行目标程序或编写脚本。
 
@@ -24,7 +24,22 @@ Refract 是面向 Windows 的交互式二进制静态分析平台，重点研究
 cmake -P cmake/Verify.cmake
 ```
 
-脚本依次验证 Debug 和 Release，遇到失败就停止。每种配置运行主工程 17 项测试，另有三个独立工程各运行 1 项测试。另检查两种配置部署的格式适配 DLL 是否一致。覆盖范围见[BIN 加载](docs/m1-test-plan.md#首批实现验证结果)、[模块边界](docs/m1-test-plan.md#模块边界验证结果)和[PE 与 ELF 加载实测](docs/m1-test-plan.md#结构化加载验证结果)。
+脚本依次验证 Debug 和 Release，遇到失败就停止。每种配置运行主工程 23 项测试和 4 个独立工程各 1 项测试。另检查两种配置部署的格式适配 DLL 是否一致。覆盖范围见[BIN 加载](docs/m1-test-plan.md#首批实现验证结果)、[模块边界](docs/m1-test-plan.md#模块边界验证结果)、[PE 与 ELF 加载](docs/m1-test-plan.md#结构化加载验证结果)和[单条解码](docs/m1-test-plan.md#单条指令解码验证结果)。
+
+### 查看一条指令的操作数和跳转目标
+
+完整验证后，运行[单独链接解码器的示例](tests/instruction-consumer/main.cpp)。它先解码地址 `0x401022` 的条件跳转，再解码后面的寄存器间接跳转。
+
+```powershell
+.\out\build\instruction-consumer\Release\instruction_example.exe
+```
+
+```text
+conditional target=0x40102a fallthrough=0x401024
+indirect target=unknown register=rax
+```
+
+第一条指令有两个可能的去向。第二条需要知道 `rax` 的值才能确定目标，解码器只报告寄存器。已知跳转到地址零时，`direct_target` 会保存零。没有直接目标时该字段为空。详情见[单条指令接口](docs/m1-design.md#新增单条解码入口)。
 
 ### 查看 PE 和 ELF 的入口和映射
 
@@ -95,11 +110,11 @@ T04: 0x400200 -> InvalidStart, previous view retained
 | 自行提供映射区间 | `Image`、`Refract::Image` | [创建视图](modules/image/include/refract/image.hpp)，查询地址、来源或受限字节片段 |
 | 识别 PE、ELF | `Loader`、`Refract::Loader` | 部署格式适配 DLL，调用 `load_file(path)` 或 `load_bytes(bytes)`。用 `Options::start` 指定起点。 |
 | 打开 BIN | `Loader`、`Refract::Loader` | [加载文件或内存](modules/loader/include/refract/loader.hpp)，显式选择 `Options::raw_x86()` 或 `Options::raw_x64()`。自动引入 `Image` |
-| 只解码字节 | `Decoder`、`Refract::Decoder` | 调用 `decode_x86`，部署 Capstone |
+| 只解码字节 | `Decoder`、`Refract::Decoder` | 用 [`decode_one`](modules/decoder/include/refract/instruction.hpp) 读取一条结构化指令，用 [`decode_x86`](modules/decoder/include/refract/decoder.hpp) 连续反汇编。两者都需要 Capstone。 |
 
 ### 构建目录和依赖
 
-主工程在 `out/build/windows-x64/` 下构建。独立工程分别位于 `out/build/` 下的 `consumer/`、`loader-consumer/` 和 `format-consumer/`。[CMake 依赖配置](cmake/Dependencies.cmake)在首次下载时校验压缩包的 SHA-256，随后复用已解压的包。完整验证共用 `out/packages/`。
+主工程在 `out/build/windows-x64/` 下构建。独立工程分别位于 `out/build/` 下的 `consumer/`、`instruction-consumer/`、`loader-consumer/` 和 `format-consumer/`。[CMake 依赖配置](cmake/Dependencies.cmake)在首次下载时校验压缩包的 SHA-256，随后复用已解压的包。完整验证共用 `out/packages/`。
 
 | 依赖 | 使用方式 |
 | --- | --- |
@@ -110,7 +125,7 @@ T04: 0x400200 -> InvalidStart, previous view retained
 
 ## 在另一个工程中使用解码模块
 
-[解码接口](modules/decoder/include/refract/decoder.hpp) 最低要求 C++17。作为子工程时，Refract 默认只引入解码所需的 Capstone。
+[连续解码](modules/decoder/include/refract/decoder.hpp)与[单条解码](modules/decoder/include/refract/instruction.hpp)均使用 C++17。作为子工程时，Refract 默认只引入解码所需的 Capstone。
 
 1. 在调用工程的 `CMakeLists.txt` 中用 `add_subdirectory` 引用 Refract 根目录。
 2. 将目标链接到 `Refract::Decoder`。
