@@ -2,13 +2,14 @@
 
 Refract 是面向 Windows 的交互式二进制**静态分析**项目，重点研究反混淆与虚拟化代码的语义恢复。
 
-首版的目标是打开文件后，无需运行被分析的程序，就能在 Qt 界面里选中函数、查看汇编与控制流图、调整分析步骤（Pass）的顺序，逐步比较结果。用户还可以修改中间表示或控制流，重新分析并回到修改前的版本。整个流程无需编写脚本。
+首版计划在 Windows 上打开 **PE、ELF 和原始 BIN**，先分析 x86、x64。用户从文件入口或指定地址开始，在 Qt 界面里查看汇编与控制流图，调整分析步骤（Pass）的顺序，逐步比较结果。可修改常量和分支目标，重新分析并回到修改前的版本。整个流程无需运行目标程序或编写脚本。
 
-**当前进度为 M0 工具链验证。** 仓库包含需求审核稿、可独立使用的指令解码模块和测试。桌面应用、图算法与自研 IR 尚未实现。
+**当前进度为 M0 工具链验证。** 已验证 C++17、解码模块和跨工程调用。文件加载、桌面应用、图算法与自研 IR 尚未实现。
 
 ## 设计文档
 
-- [需求审核稿](docs/requirements.md) 列出待确认的首版范围、操作示例及验收条件。另有[可批注的 Word 版](docs/Refract-Requirements-v0.1.docx)。
+- [需求分析书 v0.2](docs/requirements.md) 记录三项已确认的取舍、首版范围、操作示例及验收条件。另有[可批注的 Word 版](docs/Refract-Requirements-v0.2.docx)。
+- [开发流程与需求追踪](docs/development.md) 说明每个阶段先写什么、如何验证和处理需求变更。
 - [分析与编辑模型](docs/architecture.md) 说明如何处理手工修改、Pass 依赖和历史版本。
 - [分析方案、规则和插件](docs/profiles.md) 说明如何切换目标方案、自动分析并保留可比较的历史。
 - [平台语义与自动命名](docs/semantics.md) 说明类型、字段、行为和静态库签名怎样共同解释一段代码。
@@ -38,7 +39,7 @@ ctest --preset windows-x64-debug -V
 
 ## 在另一个工程中使用解码模块
 
-通过 `add_subdirectory` 引用 Refract 根目录，链接 `Refract::Decoder`。作为子工程时默认只引入解码所需的 Capstone。公开的 [C++ 接口](modules/decoder/include/refract/decoder.hpp) 只使用标准库类型。参考[独立工程](tests/consumer/CMakeLists.txt)将运行需要的 DLL 复制到程序目录。
+通过 `add_subdirectory` 引用 Refract 根目录，链接 `Refract::Decoder`。作为子工程时默认只引入解码所需的 Capstone。[公开接口](modules/decoder/include/refract/decoder.hpp) 最低要求 C++17。输入使用只读字节视图，支持连续字节容器及“指针和长度”，不复制输入。调用期间由调用方保管源数据，返回结果拥有自己的指令文本。参考[独立工程](tests/consumer/CMakeLists.txt)将运行需要的 DLL 复制到程序目录。
 
 ```powershell
 cmake -S tests/consumer -B out/consumer -G "Visual Studio 17 2022" -A x64
