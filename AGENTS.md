@@ -23,7 +23,7 @@
 
 - 先确定验收条件，再设计接口、实现和验证。需求变化沿用已有编号，补充受影响的测试。只做当前任务需要的部分。文档评审任务交付评审材料，功能任务交付可运行的改动和证据。
 - 静态分析优先。把输入样本当作数据，只读处理，不执行样本。测试优先用自建的小样本。区分已知事实、推断、人工假设和未知结果。修改分析模型要能回退。
-- Windows x64、MSVC、C++17。用 CMake 管理依赖，优先使用版本固定且带校验的预编译包。Qt 6 Widgets 留在界面层，核心不依赖 Qt、调试器或 Python。图算法使用 Boost.Graph。
+- Windows x64、MSVC、C++17。优先复用成熟开源库，用 CMake 管理依赖，优先使用版本固定且带校验的预编译包。新增依赖时核对许可证、适用范围、Debug 和 Release 兼容性及独立调用影响。Qt 6 Widgets 留在界面层，核心不依赖 Qt、调试器或 Python。图算法使用 Boost.Graph。
 - 模块提供独立的 CMake 目标。公开头文件放在 `include/`，实现放在 `src/`。避免暴露第三方内部类型，说明输入、所有权、错误和兼容性。可参考 [Decoder 接口](modules/decoder/include/refract/decoder.hpp)和[独立调用工程](tests/consumer/CMakeLists.txt)。
 
 ## 验证和交接

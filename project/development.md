@@ -63,7 +63,21 @@ Refract 采用 [GitHub Docs 风格指南](https://docs.github.com/zh/contributin
 | R2 缺少前提 | F3、F4、Q4 | [步骤编排](../docs/architecture.md#如何查看和重排分析步骤)可补算并记录只读分析，缺少必要变换时暂停，保留用户排序 | 已确认 |
 | R3 保存工程 | D3、F6、Q3 | [工程恢复](../docs/architecture.md#工程保存什么重开时如何恢复)默认不附完整原文件，文件缺失时可查看已保存结果，重算需关联匹配输入 | 已确认 |
 
-本轮评审[模块划分和依赖](../docs/architecture.md#模块总览与依赖方向)。按 Q1、Q2 和 Q5 对照模块表与图中的每条直接依赖，确认独立使用解码、地址视图或图模块时不会引入桌面程序。M1 至 M3 实现后再按阶段核对实际 CMake 目标、第三方依赖和独立构建结果。
+用户已确认 [v0.2 评审稿](https://github.com/DawnforWorld/Refract/blob/61d934210efba142baed8ebe41d97d28ac1d10bf/docs/architecture.md)的模块划分和依赖关系。M1 至 M3 实现后再按阶段核对实际 CMake 目标、第三方依赖和独立构建结果。
+
+### M1 详细设计与测试评审
+
+[M1 详细设计说明书 v0.1](../docs/m1-design.md) 和 [M1 测试计划 v0.1](../docs/m1-test-plan.md) 正在评审。沿用 T01 至 T05，子项只细化已有用例。下表记录方案与证据的对应关系，不改变需求编号。
+
+| 相关需求 | 设计依据 | 验证方式 |
+| --- | --- | --- |
+| Q1、Q2、Q5 | [接口兼容与替换](../docs/m1-design.md#如何保持接口可替换) | [独立调用及后端替换](../docs/m1-test-plan.md#验证模块替换和独立复用) |
+| D1、L1、L2、F1 | [结构化文件加载](../docs/m1-design.md#loader-怎样把文件变成地址视图) | [T01、T02](../docs/m1-test-plan.md#t01-和-t02-验证结构化文件) |
+| L3、L4、F1 | [地址视图](../docs/m1-design.md#image-怎样定位并读取字节)和[失败处理](../docs/m1-design.md#加载失败时返回什么) | [T03、T04](../docs/m1-test-plan.md#t03-和-t04-验证原始字节与失败处理) |
+| F1、F2、Q2、R1 | [函数和图](../docs/m1-design.md#function-和-graph-怎样构造单函数图) | [T05 的路径与界面联动](../docs/m1-test-plan.md#t05-核对同一函数的指令和路径) |
+| L4、Q2、Q5 | [会话和界面](../docs/m1-design.md#session-和-desktop-怎样保持界面与结果一致) | [构建与分发](../docs/m1-test-plan.md#验证实际构建和分发边界)和[任务状态](../docs/m1-test-plan.md#验证会话状态并判定是否通过) |
+
+优先评估维护良好的开源库。先核对功能覆盖、许可证、工具链和包来源，再用代表性样本检查是否满足公开接口。M1 的 [LIEF 接入试验](../docs/m1-test-plan.md#验证第三方库接入)已验证候选包和两种调用方，正式接入与验收仍待完成。
 
 ## 变更规则
 
