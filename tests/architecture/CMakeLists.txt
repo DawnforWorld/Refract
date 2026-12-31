@@ -1,14 +1,21 @@
 # Compile each entry header on its own, with only its target's usage requirements.
+function(refract_header_test module name)
+    set(source "${CMAKE_CURRENT_BINARY_DIR}/${name}_header.cpp")
+    file(CONFIGURE OUTPUT "${source}" CONTENT "#include <refract/${name}.hpp>\n")
+    add_library(refract_${name}_header OBJECT "${source}")
+    target_link_libraries(refract_${name}_header PRIVATE Refract::${module})
+    set_property(TARGET refract_${name}_header PROPERTY FOLDER "Refract/Tests/Architecture")
+endfunction()
+
 foreach(module IN LISTS refract_modules)
     if(TARGET Refract::${module})
         string(TOLOWER "${module}" name)
-        set(source "${CMAKE_CURRENT_BINARY_DIR}/${name}_header.cpp")
-        file(CONFIGURE OUTPUT "${source}" CONTENT "#include <refract/${name}.hpp>\n")
-        add_library(refract_${name}_header OBJECT "${source}")
-        target_link_libraries(refract_${name}_header PRIVATE Refract::${module})
-        set_property(TARGET refract_${name}_header PROPERTY FOLDER "Refract/Tests/Architecture")
+        refract_header_test(${module} ${name})
     endif()
 endforeach()
+if(TARGET Refract::Decoder)
+    refract_header_test(Decoder instruction)
+endif()
 
 function(refract_reject_dependency case target property)
     add_test(NAME architecture_${case}

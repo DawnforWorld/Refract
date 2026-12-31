@@ -1,5 +1,5 @@
 refract_import_capstone()
-add_library(refract_decoder STATIC src/decoder.cpp)
+add_library(refract_decoder STATIC src/decoder.cpp src/instruction.cpp)
 add_library(Refract::Decoder ALIAS refract_decoder)
 target_compile_features(refract_decoder PUBLIC cxx_std_17)
 target_include_directories(refract_decoder PUBLIC include)

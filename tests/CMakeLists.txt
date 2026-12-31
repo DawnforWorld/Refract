@@ -48,6 +48,22 @@ if(TARGET refract_format_adapter)
 endif()
 
 if(TARGET Refract::Decoder)
+    function(refract_decoder_test name source dir)
+        refract_test_executable(${name} ${source} Refract::Decoder ${ARGN})
+        set_target_properties(${name} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/${dir}")
+        add_custom_command(TARGET ${name} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                $<TARGET_RUNTIME_DLLS:${name}> $<TARGET_FILE_DIR:${name}>
+            COMMAND_EXPAND_LISTS VERBATIM)
+    endfunction()
+
+    refract_decoder_test(instruction_tests modules/instruction.cpp instruction)
+    target_include_directories(instruction_tests PRIVATE "${PROJECT_SOURCE_DIR}/modules/decoder/src")
+    foreach(case IN ITEMS operands flow failures backend threads)
+        add_test(NAME instruction_${case} COMMAND instruction_tests ${case})
+        set_tests_properties(instruction_${case} PROPERTIES LABELS "Decoder;T05;Q2")
+    endforeach()
+
     refract_import_qt()
     refract_import_spdlog()
     refract_test_executable(refract_smoke integration/toolchain.cpp
@@ -61,27 +77,19 @@ if(TARGET Refract::Decoder)
         COMMAND_EXPAND_LISTS VERBATIM)
     add_test(NAME toolchain COMMAND refract_smoke -platform offscreen)
     set_tests_properties(toolchain PROPERTIES TIMEOUT 15)
-
 endif()
 
 if(TARGET Refract::Loader AND TARGET Refract::Decoder)
-    function(refract_decode_test name dir)
-        refract_test_executable(${name} integration/${name}.cpp Refract::Loader Refract::Decoder)
-        set_target_properties(${name} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/${dir}")
-        add_custom_command(TARGET ${name} POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                $<TARGET_RUNTIME_DLLS:${name}> $<TARGET_FILE_DIR:${name}>
-            COMMAND_EXPAND_LISTS VERBATIM)
-    endfunction()
-
-    refract_decode_test(bin_decode modes)
+    refract_decoder_test(bin_decode integration/bin_decode.cpp modes Refract::Loader)
     add_test(NAME T03_bin_modes COMMAND bin_decode)
     set_tests_properties(T03_bin_modes PROPERTIES LABELS "T03;Loader;Decoder")
 
     if(TARGET refract_format_adapter)
-        refract_decode_test(formats_decode decode)
+        refract_decoder_test(formats_decode integration/formats_decode.cpp decode Refract::Loader)
         refract_deploy_format_adapter(formats_decode)
         add_test(NAME formats_decode COMMAND formats_decode)
         set_tests_properties(formats_decode PROPERTIES LABELS "T01;T02;Loader;Decoder;formats")
+        add_test(NAME T05_instructions COMMAND formats_decode T05)
+        set_tests_properties(T05_instructions PROPERTIES LABELS "T05;Loader;Decoder;formats")
     endif()
 endif()
