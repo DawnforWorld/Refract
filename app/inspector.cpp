@@ -22,7 +22,42 @@ QString state(const Snapshot& snap, Address id)
 }
 
 QVariant tag(std::uint64_t value) { return QVariant::fromValue<qulonglong>(value); }
+
+QStringList phiInputs(const Ssa& ssa, const Definition& def)
+{
+    QStringList result;
+    if (const auto it = ssa.phis.find(def); it != ssa.phis.end()) {
+        for (const auto& arg : it->second) {
+            const auto pred = arg.predecessor ? hex(*arg.predecessor) + " / " + edgeName(arg.edge) : "entry";
+            result << str(pred + " → " + describe(arg.value));
+        }
+    }
+    return result;
+}
+
+QStringList uses(const std::vector<Use>& references)
+{
+    QStringList result;
+    for (const auto& ref : references)
+        result << QString("%1  /  %2%3").arg(str(hex(ref.address)), ref.phi ? "φ " : "arg ").arg(ref.operand + 1);
+    return result;
+}
 } // namespace
+
+void Window::refreshSsa()
+{
+    definitions_->clear();
+    const auto& ssa = session_.current().analysis->ssa;
+    for (const auto& [def, refs] : ssa.uses) {
+        auto* item = new QTreeWidgetItem(definitions_, {str(describe(def)),
+            phiInputs(ssa, def).join("\n"), uses(refs).join("\n")});
+        item->setData(0, Qt::UserRole, tag(def.address));
+        if (def.origin == Origin::phi)
+            item->setForeground(0, QColor("#69e3cf"));
+        for (int col = 0; col < 3; ++col)
+            item->setToolTip(col, item->text(col));
+    }
+}
 
 void Window::refreshCode()
 {
@@ -142,6 +177,23 @@ void Window::compare()
                 diff(block[i].address, str(refract::render(block[i], a.function->arch)),
                      str(refract::render(other[i], b.function->arch)));
     }
+    const auto& left = a.analysis->ssa;
+    const auto& right = b.analysis->ssa;
+    if (left != right) {
+        std::set<Definition> keys;
+        for (const auto* ssa : {&left, &right})
+            for (const auto& [def, _] : ssa->uses)
+                keys.insert(def);
+        for (const auto& def : keys) {
+            const auto summary = [&](const Ssa& ssa) {
+                if (!ssa.uses.contains(def))
+                    return QString("—");
+                return str(describe(def)) + "  " + phiInputs(ssa, def).join(", ")
+                    + "  →  " + uses(ssa.uses.at(def)).join(", ");
+            };
+            diff(def.address, summary(left), summary(right));
+        }
+    }
     if (!differences_->topLevelItemCount())
-        new QTreeWidgetItem(differences_, {"无差异", "IR、可达性和直接支配关系相同"});
+        new QTreeWidgetItem(differences_, {"无差异", "IR、可达性、直接支配关系与 SSA 相同"});
 }

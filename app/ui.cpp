@@ -269,6 +269,16 @@ void Window::setup()
     report_->setReadOnly(true);
     report_->setObjectName("report");
     tabs_->addTab(report_, "执行记录与推荐依据");
+    definitions_ = table({"定义", "φ 输入（前驱 / 边 → 定义）", "使用位置 / 操作数"}, "ssa");
+    definitions_->setColumnWidth(0, 220);
+    definitions_->setColumnWidth(1, 440);
+    definitions_->setUniformRowHeights(false);
+    tabs_->addTab(definitions_, "SSA · 定义与使用");
+    connect(definitions_, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem* item) {
+        const auto id = item->data(0, Qt::UserRole).toULongLong();
+        if (rows_.contains(id))
+            code_->setCurrentItem(rows_.at(id));
+    });
     connect(compareTo_, &QComboBox::currentIndexChanged, this, [this] {
         if (!refreshing_) {
             compare();

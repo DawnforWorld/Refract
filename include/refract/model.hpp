@@ -1,5 +1,6 @@
 #pragma once
 
+#include <compare>
 #include <cstdint>
 #include <map>
 #include <optional>
@@ -14,7 +15,7 @@ using Bytes = std::vector<std::uint8_t>;
 
 enum class Architecture { x86, x64 };
 enum class EdgeKind { taken, fallthrough, jump, next };
-enum class Operation { unknown, assign, add, sub, bitAnd, bitOr, bitXor, branch, ret, nop };
+enum class Operation { unknown, assign, add, sub, bitAnd, bitOr, bitXor, branch, ret, nop, loop };
 
 // An empty name denotes a u32 literal. A register read always refers to the pre-state.
 struct Operand {
@@ -49,15 +50,46 @@ struct Function {
     bool operator==(const Function&) const = default;
 };
 
+enum class Origin { input, write, opaque, phi };
+struct Definition {
+    std::string variable;
+    Origin origin;
+    Address address;
+    auto operator<=>(const Definition&) const = default;
+};
+
+struct PhiInput {
+    // No predecessor means the initial function input, even for an entry loop.
+    std::optional<Address> predecessor;
+    EdgeKind edge;
+    Definition value;
+    bool operator==(const PhiInput&) const = default;
+};
+
+struct Use {
+    Address address;
+    std::size_t operand;
+    bool phi;
+    bool operator==(const Use&) const = default;
+};
+
+struct Ssa {
+    std::map<Definition, std::vector<PhiInput>> phis;
+    std::map<Definition, std::vector<Use>> uses;
+    bool operator==(const Ssa&) const = default;
+};
+
 struct Analysis {
     std::set<Address> reachable;
     std::map<Address, Address> idom;
+    Ssa ssa;
     bool operator==(const Analysis&) const = default;
 };
 
 std::string hex(Address address);
 std::string edgeName(EdgeKind kind);
 std::string describe(const Edge& edge);
+std::string describe(const Definition& definition);
 std::string render(const Instruction& inst, Architecture arch);
 void validate(const Function& function);
 Analysis analyze(const Function& function);

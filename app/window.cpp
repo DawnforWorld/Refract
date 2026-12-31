@@ -322,6 +322,7 @@ void Window::refresh()
         .arg(f.arch == Architecture::x64 ? "x64" : "x86", str(hex(f.entry)))
         .arg(snap.analysis->reachable.size()).arg(f.blocks.size()).arg(session_.cursor()));
     refreshCode();
+    refreshSsa();
     compare();
 
     QStringList lines;

@@ -19,7 +19,7 @@ if(MSVC)
 endif()
 
 add_library(refract_core STATIC src/pe.cpp src/decode.cpp src/model.cpp
-    src/passes.cpp src/session.cpp src/storage.cpp)
+    src/passes.cpp src/session.cpp src/storage.cpp src/ssa.cpp)
 target_include_directories(refract_core PUBLIC include)
 target_link_libraries(refract_core PRIVATE capstone::capstone Boost::graph nlohmann_json::nlohmann_json)
 
@@ -50,5 +50,6 @@ if(BUILD_TESTING)
     refract_test(refract_smoke tests/toolchain.cpp Qt6::Widgets capstone::capstone spdlog::spdlog)
     refract_test(static_analysis tests/static.cpp refract_core)
     refract_test(workflows tests/workflows.cpp refract_core)
+    refract_test(ssa tests/ssa.cpp refract_core)
     refract_test(desktop tests/desktop.cpp refract_ui Qt6::Test)
 endif()

@@ -78,6 +78,8 @@ void desktop()
     QApplication::processEvents();
     const auto entry = session.current().function->entry;
     CHECK(code->topLevelItemCount() == 7);
+    auto* ssa = window.findChild<QTreeWidget*>("ssa");
+    CHECK(ssa->topLevelItemCount() == 4);
     code->setCurrentItem(code->topLevelItem(4));
     CHECK(value->text() == "12");
     bool clicked = false;
@@ -94,7 +96,8 @@ void desktop()
     CHECK(value->text() == "0x14000100B");
     value->setText("0x140001004");
     click("apply");
-    CHECK(session.current().analysis->reachable.size() == 3 && diff->topLevelItemCount() == 3);
+    CHECK(session.current().analysis->reachable.size() == 3 && diff->topLevelItemCount() > 3);
+    CHECK(ssa->topLevelItemCount() == 2);
     click("branch");
     CHECK(session.current().analysis->reachable.size() == 3);
     if (qEnvironmentVariableIsSet("REFRACT_SCREENSHOT"))

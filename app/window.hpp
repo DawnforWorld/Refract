@@ -53,6 +53,7 @@ private:
     void inspect();
     void edit();
     void compare();
+    void refreshSsa();
     const refract::Instruction& selected() const;
 
     refract::Session session_{refract::integerExample(), "整数表达式"};
@@ -77,6 +78,7 @@ private:
     QPlainTextEdit* report_{};
     QComboBox* compareTo_{};
     QTreeWidget* differences_{};
+    QTreeWidget* definitions_{};
     QComboBox* operands_{};
     QLineEdit* value_{};
     QPushButton* apply_{};

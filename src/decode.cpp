@@ -64,7 +64,8 @@ public:
         } else if (group(CS_GRP_JUMP) || insn->id == X86_INS_LOOP
                    || insn->id == X86_INS_LOOPE || insn->id == X86_INS_LOOPNE) {
             const bool conditional = insn->id != X86_INS_JMP && insn->id != X86_INS_LJMP;
-            inst.op = Operation::branch;
+            inst.op = insn->id == X86_INS_LOOP || insn->id == X86_INS_LOOPE || insn->id == X86_INS_LOOPNE
+                ? Operation::loop : Operation::branch;
             Edge target{conditional ? EdgeKind::taken : EdgeKind::jump, {}, {}};
             if (x.op_count == 1 && x.operands[0].type == X86_OP_IMM)
                 target.target = static_cast<Address>(x.operands[0].imm);

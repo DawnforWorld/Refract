@@ -1,4 +1,5 @@
 #include <refract/model.hpp>
+#include "ssa.hpp"
 
 #include <boost/graph/adjacency_list.hpp>
 #include <boost/graph/breadth_first_search.hpp>
@@ -54,8 +55,10 @@ std::string render(const Instruction& inst, Architecture arch)
     switch (inst.op) {
     case Operation::unknown: text = "unknown effects (" + inst.assembly + ")"; break;
     case Operation::nop: text = "nop"; break;
+    case Operation::loop: text = "loop (counter = ?)"; break;
     case Operation::branch:
-        text = inst.assembly.substr(0, inst.assembly.find(' '));
+        if (inst.exits.size() == 2)
+            text = inst.assembly.substr(0, inst.assembly.find(' '));
         break;
     case Operation::ret: text = inst.bytes.empty() ? "return" : "ret (stack effect unknown)"; break;
     default: break;
@@ -75,7 +78,7 @@ std::string render(const Instruction& inst, Architecture arch)
         }
     }
     for (const auto& edge : inst.exits)
-        text += "  " + describe(edge);
+        text += (text.empty() ? "" : "  ") + describe(edge);
     return text;
 }
 
@@ -102,7 +105,7 @@ void validate(const Function& function)
         for (const auto& inst : block) {
             require(ids.insert(inst.address).second && ids.size() <= 4096, "Invalid instruction ID/count");
             require(inst.bytes.size() <= 15, "Invalid instruction size");
-            require(inst.op >= Operation::unknown && inst.op <= Operation::nop, "Invalid opcode");
+            require(inst.op >= Operation::unknown && inst.op <= Operation::loop, "Invalid opcode");
             const bool binary = !symbol(inst.op).empty();
             const bool value = binary || inst.op == Operation::assign;
             require(inst.args.size() == (binary ? 2u : value ? 1u : 0u), "Invalid operand count");
@@ -114,8 +117,8 @@ void validate(const Function& function)
             require(last == (returns || !inst.exits.empty()), "Invalid block terminator");
             if (returns)
                 require(inst.exits.empty(), "Return with successors");
-            else if (inst.op == Operation::branch) {
-                require((inst.exits.size() == 1 && inst.exits[0].kind == EdgeKind::jump)
+            else if (inst.op == Operation::branch || inst.op == Operation::loop) {
+                require((inst.op == Operation::branch && inst.exits.size() == 1 && inst.exits[0].kind == EdgeKind::jump)
                         || (inst.exits.size() == 2 && inst.exits[0].kind == EdgeKind::taken
                             && inst.exits[1].kind == EdgeKind::fallthrough), "Invalid branch");
             } else if (last)
@@ -163,6 +166,7 @@ Analysis analyze(const Function& function)
     for (const auto id : result.reachable)
         if (id != function.entry)
             result.idom.emplace(id, ids.at(parents.at(index.at(id))));
+    result.ssa = buildSsa(function, result);
     return result;
 }
 } // namespace refract
