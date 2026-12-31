@@ -23,8 +23,21 @@ add_library(refract_core STATIC src/pe.cpp src/decode.cpp src/model.cpp
 target_include_directories(refract_core PUBLIC include)
 target_link_libraries(refract_core PRIVATE capstone::capstone Boost::graph nlohmann_json::nlohmann_json)
 
+add_library(refract_ui STATIC app/ui.cpp app/graph.cpp app/window.cpp app/inspector.cpp)
+target_include_directories(refract_ui PUBLIC app)
+target_link_libraries(refract_ui PUBLIC refract_core Qt6::Widgets PRIVATE spdlog::spdlog)
+add_executable(Refract WIN32 app/main.cpp)
+target_link_libraries(Refract PRIVATE refract_ui)
+set_target_properties(Refract PROPERTIES
+    VS_DEBUGGER_ENVIRONMENT "PATH=$<TARGET_FILE_DIR:Qt6::Core>;%PATH%")
+
+install(TARGETS Refract RUNTIME DESTINATION .)
+install(FILES $<TARGET_RUNTIME_DLLS:Refract> DESTINATION .)
+install(FILES $<TARGET_FILE:Qt6::QWindowsIntegrationPlugin> DESTINATION platforms)
+
 include(CTest)
 if(BUILD_TESTING)
+    find_package(Qt6 REQUIRED COMPONENTS Test)
     function(refract_test name source)
         add_executable(${name} ${source})
         target_link_libraries(${name} PRIVATE ${ARGN})
@@ -37,4 +50,5 @@ if(BUILD_TESTING)
     refract_test(refract_smoke tests/toolchain.cpp Qt6::Widgets capstone::capstone spdlog::spdlog)
     refract_test(static_analysis tests/static.cpp refract_core)
     refract_test(workflows tests/workflows.cpp refract_core)
+    refract_test(desktop tests/desktop.cpp refract_ui Qt6::Test)
 endif()

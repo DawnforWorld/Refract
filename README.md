@@ -2,7 +2,15 @@
 
 Refract 是面向 Windows 的交互式二进制分析项目，重点研究反混淆与虚拟化代码的语义恢复。目标是让分析者能在同一函数上调整 Pass 顺序、修改中间表示或控制流，逐步查看结果，回到任意一次实验的起点。
 
-**当前进度为 M0 工具链验证。** 仓库包含需求、架构提案、验收计划和一个不显示窗口的集成测试。桌面应用、图算法与自研 IR 尚未实现。
+**首个可交互版本已实现 M1–M3 的验收样例。** 在 Windows 上打开 PE32 / PE32+ 的一个函数或内置示例，检查汇编、低层 IR、控制流图和支配关系。可单步执行 Pass，修改常量和边，保存分支历史并比较两个版本。程序只读分析输入，不执行样本。
+
+## 三分钟试用
+
+1. 启动后按 F10 逐步执行方案 A，观察 `return t + 20`、`return 10 + 20`、`return 30`。切到 B 后按 F5，检查先折叠时的“无改动”节点。用“+ 步骤”再加一次折叠，另存为 C 并运行。
+2. 从“示例”打开 PE32+ 菱形图，选择地址 `0x140001002` 的分支，把目标 T 改为 `0x140001004` 并提交。对比区会列出边变化、不可达块和汇合点的新直接支配者。点击历史树中的原始输入可回退。
+3. 选中任意快照，用“从此处分支”运行当前流程，回到同一快照再“无缓存重跑”。在下方选对比基准。保存为 `.refract` 后可独立重开，不依赖原 PE。方案单独导入和另存为 JSON。
+
+“推荐”只检查基础输入。只有勾选自动运行且唯一匹配时才开始执行。手动选择方案总是从基础输入开始。修改只影响分析模型，原始字节与汇编列保持不变。更多细节见[操作与边界](docs/interactive.md)。
 
 ## 设计文档
 
@@ -12,14 +20,16 @@ Refract 是面向 Windows 的交互式二进制分析项目，重点研究反混
 - [平台语义与自动命名](docs/semantics.md) 说明类型、字段、行为和静态库签名怎样共同解释一段代码。
 - [里程碑与验收样例](docs/roadmap.md) 定义首个可交互版本及后续阶段的验证方法。
 
-## 在 Windows 上复现 M0
+## 在 Windows 上构建和运行
 
-使用 Visual Studio 2022 的 x64 C++ 工具、CMake 3.24 或更新版本、vcpkg 和 Qt 6 的 MSVC x64 套件。将环境变量 `VCPKG_ROOT` 指向 vcpkg 根目录，`QTDIR` 指向含有 `lib/cmake/Qt6` 的套件目录。CMake 配置时会按 [vcpkg 清单](vcpkg.json) 安装 Capstone 和 spdlog。
+使用 Visual Studio 2022 的 x64 C++ 工具、CMake 3.24 或更新版本、vcpkg 和 Qt 6 的 MSVC x64 套件（已验证 Qt 6.8.3，含 Widgets 和 Test）。将环境变量 `VCPKG_ROOT` 指向 vcpkg 根目录，`QTDIR` 指向含有 `lib/cmake/Qt6` 的套件目录。CMake 配置时会按 [vcpkg 清单](vcpkg.json) 安装 Capstone、Boost.Graph、nlohmann-json 和 spdlog。
 
 ```powershell
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64 "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" "-DCMAKE_PREFIX_PATH=$env:QTDIR"
 cmake --build build --config Release
-ctest --test-dir build -C Release -V
+ctest --test-dir build -C Release --output-on-failure
+cmake --install build --config Release --prefix out/Refract
+& ./out/Refract/Refract.exe
 ```
 
-[集成测试](tests/toolchain.cpp) 用两种模式解码固定字节 `48 89 D8`，把结果写入 Qt 文本控件并通过 spdlog 输出。32 位模式应得到 `dec eax` 和 `mov eax, ebx`，64 位模式应得到 `mov rax, rbx`。测试仅解码这些字节，不执行它们。
+安装目录带有 Qt 平台插件和项目依赖，目标机还需要 x64 MSVC 运行库。命令行可传一个 PE 或项目文件路径，用 `--check` 可不显示窗口检查程序初始化。构建及测试命令中的 Release 换成 Debug 即可检查调试版。

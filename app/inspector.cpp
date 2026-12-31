@@ -1,0 +1,147 @@
+#include "window.hpp"
+#include "graph.hpp"
+
+#include <QComboBox>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QTreeWidget>
+
+using namespace refract;
+
+namespace {
+QString str(const std::string& text) { return QString::fromStdString(text); }
+
+QString state(const Snapshot& snap, Address id)
+{
+    if (!snap.analysis->reachable.contains(id))
+        return "不可达";
+    if (id == snap.function->entry)
+        return "入口";
+    return "idom  " + str(hex(snap.analysis->idom.at(id)));
+}
+
+QVariant tag(std::uint64_t value) { return QVariant::fromValue<qulonglong>(value); }
+} // namespace
+
+void Window::refreshCode()
+{
+    const auto& snap = session_.current();
+    const auto& f = *snap.function;
+    const auto prior = code_->currentItem() ? selected().address : f.entry;
+    rows_.clear();
+    code_->clear();
+    graph_->display(f, *snap.analysis);
+    for (const auto& [id, block] : f.blocks) {
+        const bool live = snap.analysis->reachable.contains(id);
+        for (std::size_t i = 0; i < block.size(); ++i) {
+            const auto& inst = block[i];
+            const auto bytes = QByteArray(reinterpret_cast<const char*>(inst.bytes.data()),
+                static_cast<qsizetype>(inst.bytes.size())).toHex(' ').toUpper();
+            auto* item = new QTreeWidgetItem(code_, {str(hex(inst.address)),
+                bytes.isEmpty() ? "—" : QString::fromLatin1(bytes), str(inst.assembly), str(refract::render(inst, f.arch))});
+            item->setData(0, Qt::UserRole, tag(id));
+            item->setData(1, Qt::UserRole, tag(i));
+            item->setToolTip(0, state(snap, id));
+            for (int j = 1; j < 4; ++j)
+                item->setToolTip(j, item->text(j));
+            item->setForeground(0, QColor(i == 0 ? "#88b6ff" : "#8096b6"));
+            item->setForeground(1, QColor("#8697ae"));
+            item->setForeground(3, QColor(inst.op == Operation::unknown ? "#efbc78" : "#80dccd"));
+            if (!live)
+                for (int j = 0; j < 4; ++j)
+                    item->setForeground(j, QColor("#6f8099"));
+            rows_[inst.address] = item;
+        }
+    }
+    code_->setCurrentItem(rows_.at(prior));
+    inspect();
+}
+
+const Instruction& Window::selected() const
+{
+    const auto* item = code_->currentItem();
+    const auto id = item->data(0, Qt::UserRole).toULongLong();
+    const auto offset = item->data(1, Qt::UserRole).toULongLong();
+    return session_.current().function->blocks.at(id).at(offset);
+}
+
+void Window::inspect()
+{
+    if (!code_->currentItem())
+        return;
+    const auto id = code_->currentItem()->data(0, Qt::UserRole).toULongLong();
+    graph_->highlight(id);
+    const auto& inst = selected();
+    location_->setText(str(hex(inst.address)));
+    operands_->clear();
+    for (std::size_t i = 0; i < inst.args.size(); ++i) {
+        if (!inst.args[i].name.empty())
+            continue;
+        operands_->addItem(QString("常量 %1 · u32").arg(i + 1), static_cast<int>(i));
+        operands_->setItemData(operands_->count() - 1, QString::number(inst.args[i].value), Qt::UserRole + 1);
+    }
+    for (std::size_t i = 0; i < inst.exits.size(); ++i) {
+        const auto& edge = inst.exits[i];
+        if (!edge.target)
+            continue;
+        operands_->addItem("目标  " + str(edgeName(edge.kind)), -1 - static_cast<int>(i));
+        operands_->setItemData(operands_->count() - 1, str(hex(*edge.target)), Qt::UserRole + 1);
+    }
+    const bool editable = operands_->count() > 0;
+    if (!editable)
+        operands_->addItem("没有可编辑项");
+    operands_->setEnabled(editable);
+    value_->setEnabled(editable);
+    apply_->setEnabled(editable);
+    value_->setText(operands_->currentData(Qt::UserRole + 1).toString());
+}
+
+void Window::edit()
+{
+    const auto& inst = selected();
+    const auto text = value_->text().trimmed();
+    bool ok = false;
+    const auto number = text.toULongLong(&ok, text.startsWith("0x", Qt::CaseInsensitive) ? 16 : 10);
+    if (!ok || text.startsWith('-'))
+        throw std::invalid_argument("请输入无符号整数或 0x 开头的十六进制数");
+    const auto arg = operands_->currentData().toInt();
+    if (arg >= 0) {
+        const auto i = static_cast<std::size_t>(arg);
+        session_.edit(session_.cursor(), ConstantEdit{inst.address, i, inst.args.at(i).value, number});
+    } else {
+        const auto id = code_->currentItem()->data(0, Qt::UserRole).toULongLong();
+        const auto& edge = inst.exits.at(-1 - arg);
+        session_.edit(session_.cursor(), TargetEdit{id, edge.kind, edge.target.value(), number});
+    }
+    dirty_ = true;
+    refresh();
+}
+
+void Window::compare()
+{
+    if (compareTo_->currentIndex() < 0)
+        return;
+    differences_->clear();
+    const auto& a = session_.at(compareTo_->currentIndex());
+    const auto& b = session_.current();
+    auto diff = [&](Address id, const QString& left, const QString& right) {
+        if (left == right)
+            return;
+        auto* item = new QTreeWidgetItem(differences_, {str(hex(id)), left, right});
+        item->setForeground(1, QColor("#efa3ad"));
+        item->setForeground(2, QColor("#69e3cf"));
+        item->setToolTip(1, left);
+        item->setToolTip(2, right);
+    };
+    for (const auto& [id, block] : a.function->blocks) {
+        diff(id, state(a, id), state(b, id));
+        const auto& other = b.function->blocks.at(id);
+        for (std::size_t i = 0; i < block.size(); ++i)
+            if (block[i] != other[i])
+                diff(block[i].address, str(refract::render(block[i], a.function->arch)),
+                     str(refract::render(other[i], b.function->arch)));
+    }
+    if (!differences_->topLevelItemCount())
+        new QTreeWidgetItem(differences_, {"无差异", "IR、可达性和直接支配关系相同"});
+}
