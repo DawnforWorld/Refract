@@ -18,7 +18,7 @@
 
 [总体架构](architecture.md#打开文件和浏览函数需要哪些模块)沿用已确认的七个节点和依赖。R1 要求保留调用关系，选中已知目标后单独打开被调函数。[需求分析书](requirements.md#打开文件并定位代码)中的 D1、L1 至 L4、F1、F2 的汇编与图联动，以及 Q1、Q2、Q5 是本阶段的依据。
 
-已实现 [Image](../modules/image/include/refract/image.hpp)、[Loader 的 BIN 路径](../modules/loader/include/refract/loader.hpp)和 [Decoder 的连续解码](../modules/decoder/include/refract/decoder.hpp)。PE、ELF、单条结构化解码、函数图、会话和桌面界面仍待实现。实测范围见 [M1 测试计划](m1-test-plan.md#首批实现验证结果)。
+[Loader](../modules/loader/include/refract/loader.hpp) 已支持 PE、ELF 与 BIN，三种输入共用 [Image](../modules/image/include/refract/image.hpp) 的地址视图。[Decoder](../modules/decoder/include/refract/decoder.hpp) 可以解码从视图中取得的连续字节。单条结构化解码、函数图、会话和桌面界面仍待实现。实测范围见 [M1 测试计划](m1-test-plan.md#结构化加载验证结果)。
 
 ### 推荐的第一项替换试验
 
@@ -70,20 +70,20 @@ flowchart TB
 | 有向图 | [Boost.Graph](https://www.boost.org/library/latest/graph/) | 定义块标识、边条件、调用关系和未解析出口 |
 | 界面和日志 | Qt 6 Widgets、spdlog | 管理界面选择和会话诊断，关闭日志后仍可查错误 |
 
-PE 的备选是 [pe-parse](https://github.com/trailofbits/pe-parse)，ELF 的备选是 [ELFIO](https://github.com/serge1/ELFIO)。分开采用两款库需要维护两套依赖和适配测试。当前只试验了 LIEF。若某种格式不能通过验收，可以单独替换该入口。
+PE 的备选是 [pe-parse](https://github.com/trailofbits/pe-parse)，ELF 的备选是 [ELFIO](https://github.com/serge1/ELFIO)。分开采用两款库需要维护两套依赖和适配测试。现有两种格式共用 LIEF，保留各自的记录转换入口。若某种格式不能通过验收，可以单独替换该入口。
 
 ### 让两种构建使用同一份预编译库
 
 1. 由 CMake 固定下载 [LIEF 1.0.0 的 win64 包](https://github.com/lief-project/LIEF/releases/tag/1.0.0)，按[测试计划中的摘要](m1-test-plan.md#验证第三方库接入)校验。按[官方接入说明](https://lief.re/doc/stable/installation.html)选择静态库目标 `LIEF::LIEF`。分发时核对[许可证](https://github.com/lief-project/LIEF/blob/1.0.0/LICENSE)和包内第三方声明。
-2. 该静态库使用 Release 的 `/MT`。建议由加载器私有的适配 DLL 以匹配配置链接。主工程保留自己的 Debug 和 Release 设置。两者部署同一份适配 DLL，代价是多一个文件，调试库内部也受限。
+2. 该静态库使用 Release 的 `/MT`。由加载器私有的适配 DLL 以匹配配置链接。主工程保留自己的 Debug 和 Release 设置。两者部署同一份适配 DLL，代价是多一个文件，调试库内部也受限。
 3. 跨 DLL 只传指针、长度、定宽整数和调用方提供的记录区。谁分配谁释放。适配层在返回前销毁 LIEF 对象并捕获异常，避免[跨运行库传递对象](https://learn.microsoft.com/en-us/cpp/c-runtime-library/potential-errors-passing-crt-objects-across-dll-boundaries?view=msvc-170)。
 
-以下为私有适配 DLL 的链接设置节选。由 CMake 单独按 Release 构建一次，再部署给两种调用方。`Decoder`、`Image` 或 `Graph` 独立使用时无需下载或部署 LIEF。
+[适配器构建配置](../modules/loader/src/adapters/lief/CMakeLists.txt)在独立构建目录中链接 LIEF。每个构建目录只产生一份 Release 适配 DLL，供 Debug 和 Release 调用方使用。`Decoder`、`Image` 或 `Graph` 独立使用时无需下载或部署 LIEF。
 
 ```cmake
-find_package(LIEF CONFIG REQUIRED COMPONENTS STATIC)
-target_link_libraries(format_adapter PRIVATE LIEF::LIEF)
-set_property(TARGET format_adapter PROPERTY
+find_package(LIEF 1.0.0 EXACT CONFIG REQUIRED COMPONENTS STATIC NO_DEFAULT_PATH)
+target_link_libraries(refract_formats PRIVATE LIEF::LIEF)
+set_property(TARGET refract_formats PROPERTY
     MSVC_RUNTIME_LIBRARY MultiThreaded)
 ```
 
@@ -167,7 +167,7 @@ Result<FunctionResult> analyze_with(
 | [ELF 文件头](https://gabi.xinuos.com/elf/02-eheader.html)与[程序头](https://gabi.xinuos.com/elf/07-pheader.html) | 校验类别、字节序、机器和程序头表。处理可执行文件和共享对象的 `PT_LOAD` 段。 | 使用 `p_vaddr`、`p_offset`、`p_filesz` 和 `p_memsz`，无需节表。文件长度大于内存长度时报错。 |
 | BIN | 要求显式选择 x86 或 x64。预览文件起点、长度、基址和分析起点。 | 默认映射全文件，偏移、基址和起点均为零。预览创建候选视图，确认后才发布。 |
 
-校验表项总长时先检查起点和单项大小，再用剩余空间除以单项大小核对数量。加基址前先检查剩余地址空间。PE 原始范围按声明的完整长度检查，不能通过裁掉填充掩盖截断。虚拟长度为零而原始长度非零时，建议保留节摘要并提示，不自动当作代码。
+校验表项总长时先检查起点和单项大小，再用剩余空间除以单项大小核对数量。加基址前先检查剩余地址空间。PE 原始范围按声明的完整长度检查，不能通过裁掉填充掩盖截断。虚拟长度为零而原始长度非零时，保留节摘要并提示，不自动当作代码。
 
 ### 入口与错误的区别
 
@@ -197,6 +197,10 @@ PE 的入口相对地址和 ELF 的 `e_entry` 为零时均视为没有入口。`
 适配器只接收当前输入字节和格式。第一次查询返回记录数，调用方检查数量及分配范围，准备记录区。第二次填入文件头摘要和各节或段的原始数值。结构携带版本和长度，容量不足时不接收部分记录。
 
 先核对两次调用的版本、容量和记录数。协议不一致或适配 DLL 缺失时返回 `BackendFailure`。交接成功后，若记录与文件声明不符，返回 `MalformedHeader`。原始数据越界仍按 `OutOfRange` 报告。只在解析 PE 或 ELF 时加载适配器，BIN 无需调用它。
+
+[头部检查](../modules/loader/src/headers.cpp)先按内容判断机器、位宽和表边界。[私有适配器](../modules/loader/src/adapters/lief/adapter.cpp)将 PE 的全部节或 ELF 的全部程序头写入[定长记录](../modules/loader/src/adapters/format_api.hpp)。[映射转换](../modules/loader/src/structured.cpp)先核对记录数，再筛出 `PT_LOAD`。若先过滤，一个合法的非加载段也会造成数量不符。`records[i].table_index` 保留原表序号，`view.regions()[i]` 给出同一映射的范围。
+
+[加载器客户端](../modules/loader/src/adapters/format_client.cpp)只按宿主可执行文件所在目录的绝对路径[加载 `refract_formats.dll`](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-loadlibraryexw)，依赖项限定为系统目录。这样移动样本或改变工作目录都不会改变解析器位置。适配器只在结构化加载期间使用。两次解析的代价是额外的时间和临时内存。如果大文件测量表明这里成为瓶颈，再比较由 DLL 保留解析句柄的方案，重验并发、异常释放与缺少 DLL 的行为。
 
 ## Decoder 怎样保留旧接口并提供结构化指令
 
@@ -387,7 +391,16 @@ int main() {
 
 `raw_x64()` 显式选择模式。调用方可以在装入前修改其他参数。`locate` 直接返回含位置类别和可选偏移的值。预期退出码为 0。把起点改为 `0x400200` 后，加载应返回 `InvalidStart`，示例退出码为 1。
 
-直接传入 `Options{}` 表示自动识别。在当前只实现 BIN 的版本中，非空输入自动识别返回 `UnknownFormat`。使用 `Options::raw()` 时必须另设 `mode`，也可直接用 `raw_x86()` 或 `raw_x64()`。`raw_range()` 返回已校验的首末地址、偏移和长度。调用方保留返回的 `LoadedImage` 即可使用同一份字节，文件被替换后也不会重读。
+默认的 `Options{}` 按内容识别 PE 或 ELF。未知格式返回 `UnknownFormat`。使用 `Options::raw()` 时必须另设 `mode`，也可直接用 `raw_x86()` 或 `raw_x64()`。`raw_range()` 只为 BIN 返回已校验的首末地址、偏移和长度。调用方持有 `LoadedImage` 即可使用同一份字节，文件被替换后也不会重读。
+
+要读取结构化文件，在 `add_subdirectory` 前设置 `set(REFRACT_BUILD_FORMAT_ADAPTER ON)`，并在创建程序后调用 `refract_deploy_format_adapter(view_example)`。沿用 `Refract::Loader` 链接目标。参见[可独立构建的示例](../tests/format-consumer/CMakeLists.txt)和[文件检查程序](../tests/format-consumer/main.cpp)。
+
+| 查询 | 字段与约定 |
+| --- | --- |
+| 输入和架构 | `format` 表示格式，`kind` 区分可执行文件、动态库、共享对象和原始数据，`view.mode()` 表示指令模式。 |
+| 入口和选址 | `image_base` 只对 PE 有值。`raw_entry` 保留 PE 相对入口或 ELF 的 `e_entry`，即使字段为零。`start` 是通过校验的分析地址，可为空。 |
+| 文件与内存 | `records` 保存节名或 `PT_LOAD`、标志和原始文件长度。`view.regions()` 中的文件长度已排除 PE 尾部对齐填充。BIN 直接查区间和 `raw_range()`。 |
+| 提示与失败 | `notices` 可包含 `NoEntry`、`UnusableEntry` 或 `EmptyVirtualSection`。失败时读取 `error()` 中的字段、位置与可用的原始字段值 `field_value`。 |
 
 `Input` 的标识只区分进程中的不同采集，同一次采集可创建多份视图。每次成功创建新视图都会分配新映射版本。复制视图保留原标识和版本。`regions()` 的引用依赖视图存活，`Location::sources` 是该清单中从零开始的编号。文件片段拥有独立的只读引用，使用 `data()` 时须保留片段。补零片段的 `size()` 可以非零，`data()` 为空。
 

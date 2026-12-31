@@ -85,10 +85,10 @@ Refract 采用 [GitHub Docs 风格指南](https://docs.github.com/zh/contributin
 | --- | --- | --- | --- |
 | Q1、Q5 | M0 解码与构建 | [独立调用方](../tests/consumer/main.cpp)和[集成测试](../tests/integration/toolchain.cpp)，Debug 与 Release | 当前模块已通过 |
 | Q1、Q5 | M1 地址视图和 BIN 的独立调用 | [加载工程](../tests/loader-consumer/CMakeLists.txt)和[实测记录](../docs/m1-test-plan.md#首批实现验证结果) | 已验证当前模块 |
-| Q1、Q2、Q5 | M1 模块依赖和公开接口 | [CMake 检查](../cmake/Architecture.cmake)、[边界实测](../docs/m1-test-plan.md#模块边界验证结果)与两个独立调用工程 | 已检查现有三个模块，完整七个节点待验 |
-| D1、F1 | M1 分析起点与地址定位 | T01、T02、T03 覆盖入口、手动选址与偏移定位，T05 核对解码 | 已验证 BIN 定位和模式切换 |
-| L1、L2、L3 | M1 三种输入的映射 | T01 验证 PE，T02 验证 ELF，T03 验证 BIN | 已验证 L3 的核心映射 |
-| L4 | M1 异常输入 | T04 检查错误原因和原工程状态 | 已验证 BIN 错误和旧视图 |
+| Q1、Q2、Q5 | M1 模块依赖和公开接口 | [CMake 检查](../cmake/Architecture.cmake)、[边界实测](../docs/m1-test-plan.md#模块边界验证结果)与三个独立调用工程 | 已检查现有三个模块，完整七个节点待验 |
+| D1、F1 | M1 分析起点与地址定位 | T01、T02、T03 覆盖入口、手动选址与偏移定位，T05 核对解码 | 已验证三种输入的定位、模式与首条指令 |
+| L1、L2、L3 | M1 三种输入的映射 | T01 验证 PE，T02 验证 ELF，T03 验证 BIN | 已验证[结构化映射](../docs/m1-test-plan.md#结构化加载验证结果)和 BIN 核心映射，界面待验 |
+| L4 | M1 异常输入 | T04 检查错误原因和原工程状态 | 已验证三种输入的加载错误和旧视图，原会话状态待验 |
 | F2、Q2 | M1 汇编与图、M2 表达式联动 | T05 核对跨格式的控制流。另验来源定位、接口替换和图形排版不触发重新分析 | 计划 |
 | F3、F4、P1、P2 | M2 流程编排、差异和方案 | [顺序实验](roadmap.md#1-同一个函数顺序不同)和[方案切换测试](roadmap.md#方案切换与复用) | 计划 |
 | D2、F5、Q4 | M3 编辑和恢复 | [控制流回退](roadmap.md#2-改动控制流并回退)和[重算对比](roadmap.md#3-缓存与全量重算一致) | 计划 |
@@ -135,7 +135,7 @@ Refract 采用 [GitHub Docs 风格指南](https://docs.github.com/zh/contributin
 | F1、F2、Q2、R1 | [函数和图](../docs/m1-design.md#function-和-graph-怎样构造单函数图) | [T05 的路径与界面联动](../docs/m1-test-plan.md#t05-核对同一函数的指令和路径) |
 | L4、Q2、Q5 | [会话和界面](../docs/m1-design.md#session-和-desktop-怎样保持界面与结果一致) | [构建与分发](../docs/m1-test-plan.md#验证实际构建和分发边界)和[任务状态](../docs/m1-test-plan.md#验证会话状态并判定是否通过) |
 
-优先评估维护良好的开源库。先核对功能覆盖、许可证、工具链和包来源，再用代表性样本检查是否满足公开接口。M1 的 [LIEF 接入试验](../docs/m1-test-plan.md#验证第三方库接入)已验证候选包和两种调用方，正式接入与验收仍待完成。
+优先评估维护良好的开源库。先核对功能覆盖、许可证、工具链和包来源，再用代表性样本检查是否满足公开接口。M1 已从 [LIEF 接入试验](../docs/m1-test-plan.md#验证第三方库接入)推进到[正式加载验证](../docs/m1-test-plan.md#结构化加载验证结果)。两种构建共用私有 DLL，独立的 BIN 调用方式保留。
 
 ## 变更规则
 

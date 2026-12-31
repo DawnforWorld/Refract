@@ -2,7 +2,7 @@
 
 Refract 是面向 Windows 的交互式二进制静态分析平台，重点研究反混淆与虚拟化代码的语义恢复。
 
-**当前可以在 Windows 上用 C++ 只读打开 BIN 文件或内存字节，在文件偏移与映射地址之间双向定位，并用 x86 或 x64 模式解码。** PE、ELF 的结构化加载和桌面浏览仍待实现。
+**当前可以在 Windows x64 上只读打开 PE、ELF 和原始 BIN，在文件偏移与映射地址之间双向定位，并用 x86 或 x64 模式解码。** 可以运行[文件检查示例](#查看-pe-和-elf-的入口和映射)或调用 C++ 接口。单函数控制流图和桌面浏览仍待实现。
 
 首版计划支持 PE、ELF 和原始 BIN 文件。届时，你可以从入口或指定地址开始，在 Qt 界面中查看汇编和控制流图，调整分析步骤（Pass）的顺序并比较中间结果。修改常量或分支目标后，可以重新分析或回到修改前的版本。整个流程无需运行目标程序或编写脚本。
 
@@ -24,7 +24,28 @@ Refract 是面向 Windows 的交互式二进制静态分析平台，重点研究
 cmake -P cmake/Verify.cmake
 ```
 
-脚本依次验证 Debug 和 Release，遇到失败就停止。每种配置编译 3 个公开头文件，运行主工程的 5 项功能测试、4 项架构测试和两个独立工程的 `decoder_consumer`、`loader_consumer`。覆盖范围见[功能实测](docs/m1-test-plan.md#首批实现验证结果)和[模块边界实测](docs/m1-test-plan.md#模块边界验证结果)。
+脚本依次验证 Debug 和 Release，遇到失败就停止。每种配置运行主工程 17 项测试，另有三个独立工程各运行 1 项测试。另检查两种配置部署的格式适配 DLL 是否一致。覆盖范围见[BIN 加载](docs/m1-test-plan.md#首批实现验证结果)、[模块边界](docs/m1-test-plan.md#模块边界验证结果)和[PE 与 ELF 加载实测](docs/m1-test-plan.md#结构化加载验证结果)。
+
+### 查看 PE 和 ELF 的入口和映射
+
+运行完整验证后，在项目根目录用[独立检查程序](tests/format-consumer/main.cpp)打开生成的样本。将路径改成自己的文件即可查看其他输入。程序只读文件，不执行其中的代码。
+
+```powershell
+$inspect = ".\out\build\format-consumer\Release\inspect_image.exe"
+& $inspect .\out\build\windows-x64\tests\fixtures\Release\T01\pe32
+& $inspect .\out\build\windows-x64\tests\fixtures\Release\T02\elf64
+```
+
+PE32 从入口 `0x401020` 定位到偏移 `0x220`。ELF64 没有入口，`start=none` 表示可以浏览映射后再选址。`backed` 是区间内来自文件的字节数，`memory` 是映射长度。
+
+```text
+PE x86 base=0x400000 raw_entry=0x1020 start=0x401020 offset=0x220
+  .text address=0x401000 offset=0x200 backed=0x60 memory=0x60
+ELF x64 raw_entry=0x0 start=none
+  PT_LOAD address=0x401000 offset=0x1000 backed=0x60 memory=0x80
+```
+
+检查程序旁须有 `refract_formats.dll`。外部工程在 `add_subdirectory` 前设置 `REFRACT_COMPONENTS` 为 `Loader` 并开启 `REFRACT_BUILD_FORMAT_ADAPTER`。创建可执行目标后调用 `refract_deploy_format_adapter(目标名)`，完整示例见[独立工程配置](tests/format-consumer/CMakeLists.txt)。
 
 ### 单独验证主工程
 
@@ -72,17 +93,19 @@ T04: 0x400200 -> InvalidStart, previous view retained
 | 需要的功能 | 组件与链接目标 | 调用方式 |
 | --- | --- | --- |
 | 自行提供映射区间 | `Image`、`Refract::Image` | [创建视图](modules/image/include/refract/image.hpp)，查询地址、来源或受限字节片段 |
+| 识别 PE、ELF | `Loader`、`Refract::Loader` | 部署格式适配 DLL，调用 `load_file(path)` 或 `load_bytes(bytes)`。用 `Options::start` 指定起点。 |
 | 打开 BIN | `Loader`、`Refract::Loader` | [加载文件或内存](modules/loader/include/refract/loader.hpp)，显式选择 `Options::raw_x86()` 或 `Options::raw_x64()`。自动引入 `Image` |
 | 只解码字节 | `Decoder`、`Refract::Decoder` | 调用 `decode_x86`，部署 Capstone |
 
 ### 构建目录和依赖
 
-主工程在 `out/build/windows-x64/` 下构建，两个独立调用工程分别在 `out/build/consumer/` 和 `out/build/loader-consumer/` 下构建。[CMake 依赖配置](cmake/Dependencies.cmake) 校验压缩包的 SHA-256，首次解压后复用 `out/packages/`。
+主工程在 `out/build/windows-x64/` 下构建。独立工程分别位于 `out/build/` 下的 `consumer/`、`loader-consumer/` 和 `format-consumer/`。[CMake 依赖配置](cmake/Dependencies.cmake)在首次下载时校验压缩包的 SHA-256，随后复用已解压的包。完整验证共用 `out/packages/`。
 
 | 依赖 | 使用方式 |
 | --- | --- |
 | [Qt Base 6.12.1](https://download.qt.io/online/qtsdkrepository/windows_x86/desktop/qt6_6121/qt6_6121_msvc2022_64/qt.qt6.6121.win64_msvc2022_64/) | 官方 MSVC x64 预编译套件同时提供 Debug 和 Release。可在首次配置时用 `-DQt6_ROOT=...` 指定本地套件 |
 | [Capstone 5.0.9](https://anaconda.org/conda-forge/libcapstone) | CMake 直接解压 conda-forge 的 Windows x64 二进制包。两种构建共用一个 C 接口 DLL，无需安装 Conda |
+| [LIEF 1.0.0](https://github.com/lief-project/LIEF/releases/tag/1.0.0) | [格式适配器](cmake/FormatAdapter.cmake)链接 win64 包中的静态库。主工程选择 `Loader` 时默认构建，外部工程按需开启。只需 BIN 时可设置 `-DREFRACT_BUILD_FORMAT_ADAPTER=OFF`。 |
 | [spdlog 1.17.0](https://github.com/gabime/spdlog) | 仅提取头文件和许可证。头文件随引用它们的代码编译，不单独构建日志库 |
 
 ## 在另一个工程中使用解码模块

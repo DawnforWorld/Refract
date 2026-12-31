@@ -4,7 +4,7 @@
 
 ## 模块总览与依赖方向
 
-首版计划提供 **1 个桌面程序和 13 个 C++ 模块**。桌面程序和外部 C++ 工程都可以通过分析会话使用整套流程。只需解码时，可以直接使用解码模块。目前可独立链接 `Refract::Decoder`、`Refract::Image` 和 `Refract::Loader`。加载器已支持显式 BIN 输入。
+首版计划提供 **1 个桌面程序和 13 个 C++ 模块**。桌面程序和外部 C++ 工程都可以通过分析会话使用整套流程。只需解码时，可以直接使用解码模块。目前可独立链接 `Refract::Decoder`、`Refract::Image` 和 `Refract::Loader`。加载器已支持自动识别 PE、ELF 及显式选择 BIN。
 
 **箭头从使用方指向它直接依赖的模块。** 例如，函数分析要读取地址视图、解码指令并构造控制流图（CFG）。解码器只处理给定的字节，无需了解文件格式或界面。
 
@@ -58,7 +58,7 @@ flowchart TB
 | 分析领域层 `Domain` | `Loader`、`Function`、`Lifter`、`IR`、`PassApi`、`Builtins`、`Profile`、`Pipeline` | 决定文件如何映射、哪些路径成立、表达式和步骤如何变换。不得引用会话或窗口。 |
 | 基础能力层 `Foundation` | `Image`、`Decoder`、`Graph`、`Store` | 分别提供字节映射、解码、图查询和记录读写。只接收处理所需的数据。四者之间没有直接依赖。 |
 
-当前可构建 `Image`、`Decoder` 和支持 BIN 的 `Loader`。其余模块按里程碑实现。`Store` 在 M3 只处理版本化记录，记录与快照之间的转换归 `Session`。
+当前可构建 `Image`、`Decoder` 和支持三种输入的 `Loader`。其余模块按里程碑实现。`Store` 在 M3 只处理版本化记录，记录与快照之间的转换归 `Session`。
 
 ### 判断跨层调用和同层协作
 
@@ -69,7 +69,7 @@ flowchart TB
 
 ### 第三方库由谁管理
 
-CMake 负责获取、校验和链接依赖。适配代码放在使用它的模块内部。`Decoder` 私有使用 Capstone。后续由 `Graph` 私有使用 Boost.Graph，由 `Loader` 的私有适配 DLL 隔离 LIEF 的运行库约束。Qt 只进入桌面程序和界面集成测试。日志实现留在调用处，分析结果不从日志还原。
+CMake 负责获取、校验和链接依赖。适配代码放在使用它的模块内部。`Decoder` 私有使用 Capstone。`Loader` 的[私有适配 DLL](m1-design.md#让两种构建使用同一份预编译库)隔离 LIEF 的运行库约束。后续由 `Graph` 私有使用 Boost.Graph。Qt 只进入桌面程序和界面集成测试。日志实现留在调用处，分析结果不从日志还原。
 
 以增加 ELF 支持为例，只扩展 `Loader` 的识别、元数据转换和私有适配器。`Image` 继续校验区间，`Decoder` 继续接收字节。验收时既要验证 T02 的可加载段，也要复查无适配 DLL 时的 BIN 路径和独立解码工程。
 
@@ -426,7 +426,7 @@ flowchart LR
 
 ## 如何验证总体设计
 
-[首批验收用例](../project/roadmap.md#m1-文件加载验收样本)已经确认。下表列出后续整体验收目标。T03、T04 已验证 BIN 部分，详见[实测记录](m1-test-plan.md#首批实现验证结果)。
+[首批验收用例](../project/roadmap.md#m1-文件加载验收样本)已经确认。下表列出后续整体验收目标。T01 至 T04 的加载部分见[结构化加载实测](m1-test-plan.md#结构化加载验证结果)和 [BIN 实测](m1-test-plan.md#首批实现验证结果)。
 
 | 用例与需求 | 负责模块 | 应能观察到的结果 |
 | --- | --- | --- |
