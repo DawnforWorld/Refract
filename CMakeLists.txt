@@ -15,7 +15,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 if(MSVC)
-    add_compile_options(/W4 /permissive- /utf-8 /bigobj /MP)
+    add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:/W4;/permissive-;/utf-8;/bigobj;/MP>")
 endif()
 
 add_library(refract_core STATIC src/pe.cpp src/decode.cpp src/model.cpp
@@ -34,6 +34,13 @@ set_target_properties(Refract PROPERTIES
 install(TARGETS Refract RUNTIME DESTINATION .)
 install(FILES $<TARGET_RUNTIME_DLLS:Refract> DESTINATION .)
 install(FILES $<TARGET_FILE:Qt6::QWindowsIntegrationPlugin> DESTINATION platforms)
+
+if(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND NOT CMAKE_SYSTEM_PROCESSOR MATCHES "ARM64|arm64")
+    enable_language(ASM_MASM)
+    add_executable(RefractLab lab/main.cpp lab/fixture.asm)
+    target_link_libraries(RefractLab PRIVATE capstone::capstone)
+    install(TARGETS RefractLab RUNTIME DESTINATION .)
+endif()
 
 option(REFRACT_PYTHON "Build the optional Python extension" OFF)
 if(REFRACT_PYTHON)
@@ -64,6 +71,10 @@ if(BUILD_TESTING)
     set_tests_properties(trace PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/tests")
     refract_test(desktop tests/desktop.cpp refract_ui Qt6::Test)
     set_tests_properties(desktop PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/tests")
+    if(TARGET RefractLab)
+        add_test(NAME lab COMMAND RefractLab --test)
+        set_tests_properties(lab PROPERTIES TIMEOUT 20)
+    endif()
     if(REFRACT_PYTHON)
         add_test(NAME python_sdk COMMAND Python::Interpreter
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/sdk.py" "$<TARGET_FILE_DIR:refract_python>")
