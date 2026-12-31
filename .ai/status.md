@@ -4,7 +4,7 @@
 
 ## 当前阶段
 
-**当前评审[总体架构 v0.3](../docs/architecture.md)、[M1 详细设计 v0.2](../docs/m1-design.md) 和 [M1 测试计划 v0.2](../docs/m1-test-plan.md)。** [需求分析书 v0.3](../docs/requirements.md)的 D1 至 D3 和 A 至 C、总体设计的 R1 至 R3 以及 `61d9342` 的模块划分与依赖已确认。新增职责约定、M1 接口、兼容范围和 LIEF 接入仍属提案。
+**当前进入 M1 实现。[总体架构 v0.3](../docs/architecture.md)、[M1 详细设计 v0.2](../docs/m1-design.md) 和 [M1 测试计划 v0.2](../docs/m1-test-plan.md)。** [需求分析书 v0.3](../docs/requirements.md)的 D1 至 D3 和 A 至 C、总体设计的 R1 至 R3 以及 `61d9342` 的模块划分与依赖已确认。用户已确认 `8c0dca9` 的职责约定、M1 接口、兼容范围、LIEF 接入方式和测试计划。
 
 | 状态 | 内容与依据 |
 | --- | --- |
@@ -14,7 +14,7 @@
 
 ## 用户要求继续时的下一步
 
-先按[设计原则复核](../project/development.md#本次如何复核软件设计原则)和[M1 详细设计与测试评审](../project/development.md#m1-详细设计与测试评审)记录用户意见。重点确认接口兼容范围、BIN 预览和任务发布规则。优先复用成熟开源库。评审后先做 Image 和 Loader 的 BIN 路径，保留 Decoder 独立构建能力。
+按[设计原则复核](../project/development.md#本次如何复核软件设计原则)和[M1 测试计划](../docs/m1-test-plan.md)实施，先做 Image 和 Loader 的 BIN 路径，保留 Decoder 独立构建能力。
 
 1. 实现只读地址视图与 BIN 选项。用独立调用工程复现 T03 的 `0x400020` 对应 `0x120` 和 T04 的 `0x400200` 越界。检查区间上限和旧视图生命周期。
 2. 依评审结论接入 PE、ELF 和 T01、T02。保持加载器内部的适配边界，不把解析库带入解码工程。

@@ -1,6 +1,6 @@
 # Refract 总体架构设计说明书
 
-**v0.3 评审中**　打开同一段代码时，换解析库应保留地址和路径，拖动图中的块应只改变布局。本次复核保留[已确认的模块划分和依赖](https://github.com/DawnforWorld/Refract/blob/61d934210efba142baed8ebe41d97d28ac1d10bf/docs/architecture.md)、[需求范围](requirements.md#已确认的首版范围)和 [R1 至 R3](#已确认的三项设计取舍)。请重点审核[谁决定分析行为](#如何限制一次改动的影响)和[怎样验证替换](#限制改动的影响范围)。
+**v0.3 已确认**　[本次评审](https://github.com/DawnforWorld/Refract/tree/8c0dca9ee34a05dd6592cf60a1bdb58d44199ca3/docs)确认了[模块职责](#如何限制一次改动的影响)和[替换约定](#限制改动的影响范围)。沿用[已确认的模块划分和依赖](https://github.com/DawnforWorld/Refract/blob/61d934210efba142baed8ebe41d97d28ac1d10bf/docs/architecture.md)、[需求范围](requirements.md#已确认的首版范围)和 [R1 至 R3](#已确认的三项设计取舍)。
 
 ## 模块总览与依赖方向
 
@@ -51,7 +51,7 @@ flowchart TB
 
 按[软件设计原则](../project/development.md#软件设计原则)复核，原设计已分开界面、分析和第三方库，图中也没有循环依赖。仍有三处职责需要明确，否则同一条规则可能出现多种实现。
 
-| 原设计留下的问题 | v0.3 建议由谁决定 | 验证依据 |
+| 原设计留下的问题 | v0.3 职责分配 | 验证依据 |
 | --- | --- | --- |
 | 界面预览和正式加载都要判断地址是否合法 | `Loader` 提供默认值和候选映射，`Image` 统一校验地址。`Desktop` 显示预览，`Session` 确认后采用同一份输入。 | T03、T04 核对预览、确认和旧映射 |
 | 解码结果、函数路径和图都包含跳转信息 | `Decoder` 描述指令，`Function` 决定当前函数有哪些边，`Graph` 只验证和查询图结构。 | T05 更换解码实现，核对边、调用和来源 |
