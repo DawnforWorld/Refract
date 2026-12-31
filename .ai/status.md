@@ -4,11 +4,12 @@
 
 ## 当前阶段
 
-**当前进行 M1，已完成只读地址视图和显式 BIN 加载。** 用户已确认[需求 v0.3](../docs/requirements.md)、[总体架构 v0.3](../docs/architecture.md)、[M1 详细设计 v0.2](../docs/m1-design.md)和[M1 测试计划 v0.2](../docs/m1-test-plan.md)。最新评审基线为 `8c0dca9`，含接口兼容范围、LIEF 接入方式、预览与发布规则。
+**M1 已完成只读地址视图和显式 BIN 加载，已补充三个模块的依赖检查。** [需求 v0.3](../docs/requirements.md)、[总体架构 v0.3](https://github.com/DawnforWorld/Refract/blob/8c0dca9ee34a05dd6592cf60a1bdb58d44199ca3/docs/architecture.md)、[M1 详细设计 v0.2](../docs/m1-design.md)和[M1 测试计划 v0.2](../docs/m1-test-plan.md)已确认，评审基线为 `8c0dca9`。
 
 | 状态 | 内容与依据 |
 | --- | --- |
 | 已验证 | M0 解码与构建。M1 已提供 `Refract::Image` 和 `Refract::Loader`，支持只读 BIN 文件及字节、双向定位、错误诊断、保留视图与片段。[实测记录](../docs/m1-test-plan.md#首批实现验证结果) |
+| 评审中 | [架构 v0.4 的分层与目录约定](../docs/architecture.md#如何判断一条依赖能否加入)保留原模块图和接口。项目组织和文档变更按[决策记录方法](../project/development.md#如何记录影响多个模块的决定)交代依据、代价和验证，勿把实施结果当作用户确认。 |
 | 待实现 | PE、ELF 结构化加载、结构化解码、函数、图、会话和桌面界面。后续增加自研 IR、Pass 编排、快照与方案切换 |
 | 后续可选 | 调试器、模拟执行、运行记录、Python 自动化。首版静态分析不依赖这些功能 |
 
@@ -26,6 +27,6 @@
 
 M1 前期独立试验通过。CMake 校验并提取 LIEF 1.0.0 win64 SDK，使用 Release、`/MT` 私有适配 DLL，Debug 与 Release 调用方读取 4 个自建 PE、ELF 输入的元数据一致。无节表 ELF 有提示。见[范围与限制](../docs/m1-test-plan.md#本次试验记录)。尚未将 LIEF 接入正式构建。
 
-`98753fe` 已运行 `cmake -P cmake/Verify.cmake`，Debug 和 Release 各通过 7 项测试。已在全新目录验证 `Image`、`Loader` 和独立加载工程，以及文档的 C++17 示例。已通过 T03、T04 的部分模块检查，完整会话、桌面与 T01、T02、T05 仍未验收。
+`40344ad` 运行 `cmake -P cmake/Verify.cmake`，Debug 和 Release 各通过主工程 9 项和独立调用 2 项测试。三个公开头分别编译通过，已核对编译器读取记录、全新目录的按需构建及关闭测试时的错误诊断。见[边界实测](../docs/m1-test-plan.md#模块边界验证结果)。T03、T04 只完成部分模块检查，T01、T02、T05 与七节点检查待验。
 
 交接时直接更新上述状态和下一步，写明实际通过或失败的检查、阻塞原因及复现方法。保留仍待解决的事项，不要复制整段聊天记录。

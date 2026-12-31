@@ -36,6 +36,21 @@
 
 T01、T02 和 T05 尚未执行。T03、T04 的界面和会话测试仍待执行。运行测试时生成的文件均位于构建目录，未执行任何输入样本。
 
+### 模块边界验证结果
+
+[实现版本 40344ad](https://github.com/DawnforWorld/Refract/commit/40344ad3da641c54fa6374de6b932a2677ed3350) 在 Windows x64、Visual Studio 2022、CMake 4.3.1 和 C++17 下运行[完整验证](../README.md#在-windows-上构建和测试)。Debug 和 Release 各通过 11 项测试。主工程的 5 项功能测试和 4 项架构反例均通过，两个独立工程各通过 1 项。下表对应 Q1、Q2、Q5。
+
+| 检查时机 | 实测结果 | 复现依据 |
+| --- | --- | --- |
+| 配置真实目标 | `Loader` 公开依赖 `Image`。`Decoder` 私有使用 Capstone。三个模块直接声明的公开头文件目录都只有自己的 `include/`。 | [CMake 检查](../cmake/Architecture.cmake)比较直接链接、传递链接与公开目录。关闭测试时也执行。 |
+| 编译公开头 | `image.hpp`、`loader.hpp`、`decoder.hpp` 均能作为翻译单元唯一直接包含的头编译。 | [单独编译规则](../tests/architecture/CMakeLists.txt)只链接对应模块。这三次编译不另计入测试数。 |
+| 验证检查器 | 分别拦截 `Image → Decoder`、把 `Image` 设为 `Loader` 私有依赖、向调用方公开 Capstone、从 `Image` 导出 `src/`。 | [最小反例工程](../tests/architecture/invalid/CMakeLists.txt)每次只改一项，必须命中指定目标和属性的诊断。[单独运行反例](../README.md#检查模块边界) |
+| 独立构建 | 另用全新目录分别选择 `Image`、`Loader` 和[独立加载工程](../tests/loader-consumer/CMakeLists.txt)。两种配置分别通过 5、7、1 项。均未生成依赖缓存、解码模块或第三方库文件。 | 前两组各含 4 项架构反例。外部工程只运行自身的加载测试。 |
+
+**本次额外复核。** 对照 MSBuild 的 `CL.read.1.tlog`，两种配置下仅 `Loader` 跨模块读取了 `Image` 的公开头。只有 `Decoder` 实现读取 Capstone。三个公开头的单独编译均未读取第三方库或跨模块私有头。另在源码副本中关闭测试，逐次改错 `Loader` 的依赖可见性、`Image` 的导出目录、模块检查规则、公开目标名称和组件名，配置均报告对应错误，恢复后成功。
+
+自动检查针对当前三个静态库。编译器读取记录由本次复核单独检查。接入 `Function` 等节点后，仍需按[完整检查步骤](#核对实际依赖方向)验证七个节点、`Function → Loader` 反例和独立调用。这里的结果不改变 T01 至 T05 的验收状态。
+
 ## 准备可重复的环境和输入
 
 在 Windows x64、Visual Studio 2022 的 x64 编译工具、Windows SDK、CMake 3.24 或更高版本下使用 C++17。分别构建 Debug 和 Release。记录提交号、工具及依赖版本、包摘要和构建目录。首次验证使用干净目录，再复用已校验的包缓存重复一次。

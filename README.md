@@ -8,11 +8,11 @@ Refract 是面向 Windows 的交互式二进制静态分析平台，重点研究
 
 ## 查看项目文档
 
-- [总体架构设计说明书 v0.3](docs/architecture.md) 已确认。[模块依赖总图](docs/architecture.md#模块总览与依赖方向)沿用已确认的划分，新增[变更影响与职责分配](docs/architecture.md#如何限制一次改动的影响)。
+- [总体架构设计说明书 v0.4](docs/architecture.md) 的[分层边界](docs/architecture.md#如何判断一条依赖能否加入)和[目录约定](docs/architecture.md#源码和测试应放在哪里)评审中。沿用 v0.3 已确认的[模块依赖图](docs/architecture.md#模块总览与依赖方向)与接口约定。
 - [M1 详细设计说明书 v0.2](docs/m1-design.md) 和 [M1 测试计划 v0.2](docs/m1-test-plan.md) 已确认。可从[设计原则复核](project/development.md#本次如何复核软件设计原则)按问题查找接口和测试。
 - [需求分析书 v0.3](docs/requirements.md) 记录已确认的首版范围、使用场景和验收依据。
 - 查找各阶段的交付内容、测试输入和预期结果，请查看[里程碑与验收样例](project/roadmap.md)。
-- 编写或评审文档时，参考[文档编制标准](project/development.md#文档编制标准)和[需求与验收对照](project/development.md#需求与验收对照)。
+- 编写或评审文档时，参考[文档编制标准](project/development.md#文档编制标准)、[设计取舍的记录方式](project/development.md#如何记录影响多个模块的决定)和[需求与验收对照](project/development.md#需求与验收对照)。
 
 ## 在 Windows 上构建和测试
 
@@ -24,7 +24,7 @@ Refract 是面向 Windows 的交互式二进制静态分析平台，重点研究
 cmake -P cmake/Verify.cmake
 ```
 
-脚本依次验证 Debug 和 Release，遇到失败就停止。每种配置包含主工程的 5 项功能测试、4 项架构测试、独立解码工程的 `decoder_consumer` 和独立加载工程的 `loader_consumer`。覆盖范围见[M1 实测记录](docs/m1-test-plan.md#首批实现验证结果)。
+脚本依次验证 Debug 和 Release，遇到失败就停止。每种配置编译 3 个公开头文件，运行主工程的 5 项功能测试、4 项架构测试和两个独立工程的 `decoder_consumer`、`loader_consumer`。覆盖范围见[功能实测](docs/m1-test-plan.md#首批实现验证结果)和[模块边界实测](docs/m1-test-plan.md#模块边界验证结果)。
 
 ### 单独验证主工程
 
@@ -39,6 +39,16 @@ ctest --preset windows-x64-debug -V
 ```
 
 [集成测试](tests/integration/toolchain.cpp) 用两种模式解码固定字节 `48 89 D8`，把结果写入 Qt 文本控件并通过 spdlog 输出。32 位模式应得到 `dec eax` 和 `mov eax, ebx`，64 位模式应得到 `mov rax, rbx`。测试仅解码这些字节，不执行它们。
+
+### 检查模块边界
+
+使用 Visual Studio 打开 `out/build/windows-x64/Refract.sln`。`Refract/Foundation` 下有 `refract_image` 和 `refract_decoder`，`Refract/Domain` 下有 `refract_loader`。源码按[模块名称](modules/CMakeLists.txt)定位。依赖检查失败时，先对照报错的目标、属性、预期值与实际值，核对[哪些依赖对调用方可见](docs/m1-design.md#哪些依赖对调用方可见)。
+
+配置主工程时自动检查真实目标。构建时单独编译公开头文件。配置后可单独运行四个故意违反规则的测试，确认检查能报出对应的错误。
+
+```powershell
+ctest --preset windows-x64-debug -L architecture --no-tests=error
+```
 
 ### 单独验证 BIN 地址映射
 
