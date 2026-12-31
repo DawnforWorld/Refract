@@ -1,5 +1,5 @@
 # Select dependencies before the modules that need them.
-set(refract_modules Image Loader Decoder)
+set(refract_modules Image Loader Decoder Graph)
 
 # Audit the configured targets independently of their target_link_libraries calls.
 function(refract_check_property target property)
@@ -34,6 +34,7 @@ endfunction()
 function(refract_check_architecture)
     set(rule_Image   Foundation)
     set(rule_Decoder Foundation PRIVATE RefractDeps::Capstone)
+    set(rule_Graph   Foundation PRIVATE RefractDeps::BoostGraph)
     set(rule_Loader  Domain     PUBLIC  Refract::Image)
     foreach(name IN LISTS refract_modules)
         if(NOT DEFINED rule_${name})

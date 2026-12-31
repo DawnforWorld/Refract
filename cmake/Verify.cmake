@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 
 cmake_path(GET CMAKE_CURRENT_LIST_DIR PARENT_PATH repo)
-set(consumers consumer instruction-consumer loader-consumer format-consumer)
+set(consumers consumer instruction-consumer graph-consumer loader-consumer format-consumer)
 
 function(refract_verify_step)
     execute_process(

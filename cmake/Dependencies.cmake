@@ -37,6 +37,15 @@ function(refract_import_capstone)
         INTERFACE_INCLUDE_DIRECTORIES "${capstone_ROOT}/Library/include")
 endfunction()
 
+function(refract_import_boost_graph)
+    # adjacency_list and breadth_first_search only need headers.
+    refract_fetch(boost_headers
+        "https://conda.anaconda.org/conda-forge/win-64/libboost-headers-1.88.0-h57928b3_9.conda"
+        4eaa60fa6e99644e26c4921c69d7c6b6ce107e1cc9c30577d5bb4944fd4d48ad)
+    add_library(RefractDeps::BoostGraph INTERFACE IMPORTED)
+    target_include_directories(RefractDeps::BoostGraph INTERFACE "${boost_headers_ROOT}/Library/include")
+endfunction()
+
 function(refract_import_spdlog)
     refract_fetch(spdlog
         "https://github.com/gabime/spdlog/archive/refs/tags/v1.17.0.tar.gz"

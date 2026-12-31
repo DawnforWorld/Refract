@@ -1,0 +1,7 @@
+refract_import_boost_graph()
+add_library(refract_graph STATIC src/graph.cpp)
+add_library(Refract::Graph ALIAS refract_graph)
+target_compile_features(refract_graph PUBLIC cxx_std_17)
+target_include_directories(refract_graph PUBLIC include)
+target_compile_options(refract_graph PRIVATE /W4 /permissive- /utf-8)
+target_link_libraries(refract_graph PRIVATE RefractDeps::BoostGraph)
