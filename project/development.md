@@ -57,7 +57,7 @@ Refract 采用 [GitHub Docs 风格指南](https://docs.github.com/zh/contributin
 
 | 需求 | 对应工作 | 验收依据 | 状态 |
 | --- | --- | --- | --- |
-| Q1、Q5 | M0 解码与构建 | [独立调用方](../tests/consumer/main.cpp)和[集成测试](../tests/toolchain.cpp)，Debug 与 Release | 当前模块已通过 |
+| Q1、Q5 | M0 解码与构建 | [独立调用方](../tests/consumer/main.cpp)和[集成测试](../tests/integration/toolchain.cpp)，Debug 与 Release | 当前模块已通过 |
 | Q1、Q5 | M1 地址视图和 BIN 的独立调用 | [加载工程](../tests/loader-consumer/CMakeLists.txt)和[实测记录](../docs/m1-test-plan.md#首批实现验证结果) | 已验证当前模块 |
 | D1、F1 | M1 分析起点与地址定位 | T01、T02、T03 覆盖入口、手动选址与偏移定位，T05 核对解码 | 已验证 BIN 定位和模式切换 |
 | L1、L2、L3 | M1 三种输入的映射 | T01 验证 PE，T02 验证 ELF，T03 验证 BIN | 已验证 L3 的核心映射 |

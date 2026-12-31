@@ -1,17 +1,21 @@
+add_subdirectory(architecture)
+
 function(refract_test_executable name source)
     add_executable(${name} ${source})
+    target_include_directories(${name} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/support")
+    set_property(TARGET ${name} PROPERTY FOLDER "Refract/Tests")
     target_compile_options(${name} PRIVATE /W4 /permissive- /utf-8)
     target_link_libraries(${name} PRIVATE ${ARGN})
 endfunction()
 
 if(TARGET Refract::Image)
-    refract_test_executable(image_tests image.cpp Refract::Image)
+    refract_test_executable(image_tests modules/image.cpp Refract::Image)
     add_test(NAME image_mapping COMMAND image_tests)
     set_tests_properties(image_mapping PROPERTIES LABELS "Image;T03;T04")
 endif()
 
 if(TARGET Refract::Loader)
-    refract_test_executable(bin_tests bin.cpp Refract::Loader)
+    refract_test_executable(bin_tests modules/loader_bin.cpp Refract::Loader)
     foreach(id IN ITEMS T03 T04)
         add_test(NAME ${id}_bin COMMAND bin_tests ${id}
             "${CMAKE_CURRENT_BINARY_DIR}/fixtures/$<CONFIG>/${id}")
@@ -22,7 +26,7 @@ endif()
 if(TARGET Refract::Decoder)
     refract_import_qt()
     refract_import_spdlog()
-    refract_test_executable(refract_smoke toolchain.cpp
+    refract_test_executable(refract_smoke integration/toolchain.cpp
         Refract::Decoder Qt6::Widgets RefractDeps::Spdlog)
     add_custom_command(TARGET refract_smoke POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
@@ -35,7 +39,7 @@ if(TARGET Refract::Decoder)
     set_tests_properties(toolchain PROPERTIES TIMEOUT 15)
 
     if(TARGET Refract::Loader)
-        refract_test_executable(bin_decode bin_decode.cpp Refract::Loader Refract::Decoder)
+        refract_test_executable(bin_decode integration/bin_decode.cpp Refract::Loader Refract::Decoder)
         set_target_properties(bin_decode PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/modes")
         add_custom_command(TARGET bin_decode POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_if_different

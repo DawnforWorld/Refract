@@ -24,7 +24,7 @@ Refract 是面向 Windows 的交互式二进制静态分析平台，重点研究
 cmake -P cmake/Verify.cmake
 ```
 
-脚本依次验证 Debug 和 Release，遇到失败就停止。每种配置包含主工程的 5 项测试、独立解码工程的 `decoder_consumer` 和独立加载工程的 `loader_consumer`。覆盖范围见[M1 实测记录](docs/m1-test-plan.md#首批实现验证结果)。
+脚本依次验证 Debug 和 Release，遇到失败就停止。每种配置包含主工程的 5 项功能测试、4 项架构测试、独立解码工程的 `decoder_consumer` 和独立加载工程的 `loader_consumer`。覆盖范围见[M1 实测记录](docs/m1-test-plan.md#首批实现验证结果)。
 
 ### 单独验证主工程
 
@@ -38,7 +38,7 @@ cmake --build --preset windows-x64-debug
 ctest --preset windows-x64-debug -V
 ```
 
-[集成测试](tests/toolchain.cpp) 用两种模式解码固定字节 `48 89 D8`，把结果写入 Qt 文本控件并通过 spdlog 输出。32 位模式应得到 `dec eax` 和 `mov eax, ebx`，64 位模式应得到 `mov rax, rbx`。测试仅解码这些字节，不执行它们。
+[集成测试](tests/integration/toolchain.cpp) 用两种模式解码固定字节 `48 89 D8`，把结果写入 Qt 文本控件并通过 spdlog 输出。32 位模式应得到 `dec eax` 和 `mov eax, ebx`，64 位模式应得到 `mov rax, rbx`。测试仅解码这些字节，不执行它们。
 
 ### 单独验证 BIN 地址映射
 
