@@ -37,6 +37,10 @@ void desktop()
         QApplication::processEvents();
     };
     const auto& session = window.session();
+    auto* examples = window.findChild<QTreeWidget*>("experiments");
+    CHECK(examples->topLevelItemCount() == 5);
+    CHECK(examples->topLevelItem(3)->text(4) == "未比较");
+    CHECK(examples->topLevelItem(4)->text(4) == "256 / 256");
     CHECK(code->topLevelItemCount() == 2);
     click("step");
     CHECK(session.current().next == 1);

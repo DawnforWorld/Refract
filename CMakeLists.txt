@@ -19,7 +19,7 @@ if(MSVC)
 endif()
 
 add_library(refract_core STATIC src/pe.cpp src/decode.cpp src/model.cpp
-    src/passes.cpp src/session.cpp src/storage.cpp src/ssa.cpp src/trace.cpp)
+    src/passes.cpp src/session.cpp src/storage.cpp src/ssa.cpp src/trace.cpp src/experiments.cpp)
 target_include_directories(refract_core PUBLIC include)
 target_link_libraries(refract_core PRIVATE capstone::capstone Boost::graph nlohmann_json::nlohmann_json)
 
@@ -68,6 +68,7 @@ if(BUILD_TESTING)
     refract_test(workflows tests/workflows.cpp refract_core)
     refract_test(ssa tests/ssa.cpp refract_core)
     refract_test(trace tests/trace.cpp refract_core)
+    refract_test(experiments tests/experiments.cpp refract_core)
     set_tests_properties(trace PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/tests")
     refract_test(desktop tests/desktop.cpp refract_ui Qt6::Test)
     set_tests_properties(desktop PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/tests")

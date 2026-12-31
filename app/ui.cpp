@@ -1,6 +1,7 @@
 #include "window.hpp"
 #include "graph.hpp"
 #include "replay.hpp"
+#include <refract/experiments.hpp>
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -277,6 +278,20 @@ void Window::setup()
     tabs_->addTab(definitions_, "SSA · 定义与使用");
     replay_ = new Replay;
     tabs_->addTab(replay_, "Trace 回放");
+    auto* experiments = table({"固定 u8 样例", "已解释", "原式 / 已知前缀", "候选结果", "行为差异", "证据"}, "experiments");
+    experiments->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    for (const auto& r : teachingExperiments()) {
+        const auto evidence = !r.unknown.empty() ? r.unknown : !r.firstDifference.empty()
+            ? r.firstDifference : "全部输入符合 (x + 7) mod 256";
+        auto* item = new QTreeWidgetItem(experiments, {QString::fromStdString(r.sample),
+            QString("%1 / %2").arg(r.explained).arg(r.total), QString::fromStdString(r.expression),
+            r.simplified.empty() ? "未知" : QString::fromStdString(r.simplified),
+            r.compared ? QString("%1 / %2").arg(r.differences).arg(r.compared) : "未比较",
+            QString::fromStdString(evidence)});
+        item->setForeground(4, QColor(!r.compared ? "#efbc78" : r.differences ? "#efa3ad" : "#69e3cf"));
+        item->setToolTip(5, item->text(5));
+    }
+    tabs_->addTab(experiments, "教学实验 · VM");
     replay_->onImport = [this] {
         attempt([&] {
             const auto path = QFileDialog::getOpenFileName(this, "导入 Trace", {}, "JSON (*.json)");
