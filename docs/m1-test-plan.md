@@ -4,7 +4,7 @@
 
 ## 本次验证哪些行为
 
-[首批用例 T01 至 T05](../project/roadmap.md#m1-文件加载验收样本)已确认。T01 至 T04 已完成[结构化加载](#结构化加载验证结果)和 [BIN 加载](#首批实现验证结果)的模块验证。T05 已完成[指令级验证](#单条指令解码验证结果)。函数、图、会话和界面仍待验收。下文的子项细化已有用例。补充的接口、并发和构建检查用于验收工程质量。设计依据见 [M1 详细设计说明书](m1-design.md)。
+[首批用例 T01 至 T05](../project/roadmap.md#m1-文件加载验收样本)已确认。T01 至 T04 已完成[结构化加载](#结构化加载验证结果)和 [BIN 加载](#首批实现验证结果)的模块验证。T05 已分别验证[单条指令](#单条指令解码验证结果)和[给定块与边的图查询](#图查询验证结果)。从字节自动构造函数图的能力，以及会话和界面仍待验收。下文的子项细化已有用例。补充的接口、并发和构建检查用于验收工程质量。设计依据见 [M1 详细设计说明书](m1-design.md)。
 
 | 用例与需求 | 负责模块 | 应能观察到的结果 |
 | --- | --- | --- |
@@ -49,7 +49,7 @@
 
 **本次额外复核。** 对照 MSBuild 的 `CL.read.1.tlog`，两种配置下仅 `Loader` 跨模块读取了 `Image` 的公开头。只有 `Decoder` 实现读取 Capstone。三个公开头的单独编译均未读取第三方库或跨模块私有头。另在源码副本中关闭测试，逐次改错 `Loader` 的依赖可见性、`Image` 的导出目录、模块检查规则、公开目标名称和组件名，配置均报告对应错误，恢复后成功。
 
-自动检查针对当前三个静态库。编译器读取记录由本次复核单独检查。接入 `Function` 等节点后，仍需按[完整检查步骤](#核对实际依赖方向)验证七个节点、`Function → Loader` 反例和独立调用。这里的结果不改变 T01 至 T05 的验收状态。
+该版本检查了三个静态库。新增 `Graph` 后的依赖和反例见[图查询验证结果](#图查询验证结果)。接入 `Function` 等节点后，仍需按[完整检查步骤](#核对实际依赖方向)验证七个节点、`Function → Loader` 反例和独立调用。这里的结果不改变 T01 至 T05 的验收状态。
 
 ### 结构化加载验证结果
 
@@ -73,11 +73,11 @@
 
 [实现版本 8387353](https://github.com/DawnforWorld/Refract/commit/8387353d1336f9611f146f5d98be0c714304daee) 在 Windows x64、Visual Studio 2022、C++17、CMake 4.3.1 和 Capstone 5.0.9 下运行[完整验证](../README.md#在-windows-上构建和测试)。Debug 和 Release 各通过主工程 23 项测试和四个独立工程各 1 项。使用全新构建目录并复用已校验的包，主工程两种配置各通过 23 项。
 
-在完整构建后运行下列命令。每种配置应执行 5 项[解码模块测试](../tests/modules/instruction.cpp)和 1 项[跨格式测试](../tests/integration/formats_decode.cpp)。
+完整构建后，同时按 `T05` 和 `Decoder` 筛选，单独复查指令级结果。每种配置应执行 5 项[解码模块测试](../tests/modules/instruction.cpp)和 1 项[跨格式测试](../tests/integration/formats_decode.cpp)。
 
 ```powershell
-ctest --preset windows-x64-debug -L T05 --no-tests=error
-ctest --preset windows-x64-release -L T05 --no-tests=error
+ctest --preset windows-x64-debug -L T05 -L Decoder --no-tests=error
+ctest --preset windows-x64-release -L T05 -L Decoder --no-tests=error
 ```
 
 | 检查 | 实测结果 |
@@ -92,6 +92,29 @@ ctest --preset windows-x64-release -L T05 --no-tests=error
 **独立使用。** 保留[原解码工程](../tests/consumer/main.cpp)及其源码，另建[单条指令示例](../tests/instruction-consumer/main.cpp)。从空缓存构建两者只下载 Capstone，两种配置的程序目录都只部署 `capstone.dll`。单独编译 `instruction.hpp` 并核对 MSVC 读取记录，未引入 Capstone 头、Qt、加载器或地址视图。
 
 **仍待验收。** 本次在已知地址逐条请求解码，未自动发现路径。T05.1 至 T05.7 的划块、连边、冲突处理、跨区间读取、`analyze_with` 替换、旧快照保留和桌面联动仍需按后续章节验证。
+
+### 图查询验证结果
+
+[实现版本 bccbbfc](https://github.com/DawnforWorld/Refract/commit/bccbbfc51333e3b501330acbb802d16355ae7324) 在 Windows x64、MSVC 19.44.35228、C++17 和 CMake 4.3.1 下运行[完整验证](../README.md#在-windows-上构建和测试)。Debug 和 Release 各通过主工程 31 项、五个独立工程各 1 项。再用全新构建目录和已校验的依赖缓存构建主工程，两种配置各通过 31 项。
+
+[同一份调用代码](../tests/modules/graph.cpp)分别链接 [Boost.Graph 实现](../modules/graph/src/graph.cpp)和[测试用邻接表](../tests/support/reference_graph.cpp)。完整构建后按标签复查，每种配置的 `Graph` 分组各有 6 项，`architecture` 分组各有 6 项。
+
+```powershell
+ctest --preset windows-x64-debug -L Graph --no-tests=error
+ctest --preset windows-x64-release -L Graph --no-tests=error
+ctest --preset windows-x64-debug -L architecture --no-tests=error
+ctest --preset windows-x64-release -L architecture --no-tests=error
+```
+
+| 检查 | 实测结果 |
+| --- | --- |
+| 后继和可达性 | 两版均通过[独立查询](#单独验证图查询)。清空输入、复制句柄和反转输入顺序后结果一致。块 1 的两个条件都指向 2，可达集合为 `[1, 2]`。块 3 没有后继，只能到达自身。 |
+| 输入与错误 | 空图构建成功。重复块返回 `DuplicateBlock`，缺失源、目标或查询块返回 `UnknownBlock`，字段与块标识正确，已有图仍可查询。零和 64 位无符号最大值能同时作为标识。相同标签按目标升序排列，重复边保留。 |
+| T05.1、T05.2 的图结构 | 直接提供自环和同目标条件边，两版都保留全部边。遍历 512 种三节点有向图的全部起点，每版在每种配置下都核对了 1,536 个可达集合。另测长路径进入环，释放图后返回列表仍可用。 |
+| Q1、Q5 独立使用 | 从空缓存构建[图查询示例](../tests/graph-consumer/CMakeLists.txt)，只下载 `libboost-headers` 1.88.0 的 Windows x64 包。摘要与[固定的 SHA-256](../cmake/Dependencies.cmake)一致，包内许可证为 BSL-1.0。两种配置均无额外 DLL，输出与[示例](../README.md#查询后继和可达块)一致。 |
+| Q2 依赖边界 | `graph.hpp` 单独编译成功。两种配置的 MSVC 读取记录中，仅图模块实现读取 Boost 头。链接记录显示每个测试程序只链接一种图实现。原有四个反例继续通过，另拦截 `Graph → Decoder` 和向调用方公开 Boost 的配置。 |
+
+**仍待验收。** 以上输入已经给出了块和边。T05.1 和 T05.2 从字节开始的解码、划块和连边要等 `Function` 接入后再测。跨格式路径、调用关系、未解析出口和界面联动仍按 T05 验收。
 
 ## 准备可重复的环境和输入
 
@@ -109,7 +132,7 @@ ctest --preset windows-x64-release -L T05 --no-tests=error
 
 ### 执行前检查
 
-1. 在仓库根目录运行下方命令，检查主工程和四个独立调用方。当前覆盖 M0 及 M1 的[文件加载](#结构化加载验证结果)和[单条指令解码](#单条指令解码验证结果)。
+1. 在仓库根目录运行下方命令，检查主工程和五个独立调用方。当前覆盖 M0 及 M1 的[文件加载](#结构化加载验证结果)、[单条指令解码](#单条指令解码验证结果)与[图查询](#图查询验证结果)。
 2. 用[样本生成代码](../tests/support/formats.hpp)复现 PE 和 ELF。执行 `ctest --preset windows-x64-debug -L formats -V --no-tests=error`，查看文件长度、摘要、入口原始字节和指令位置。测试副本在 `out/build/windows-x64/tests/fixtures/Debug/`。禁止执行样本。
 3. 核心测试脱离 Qt 运行。界面自动化采用 Qt 离屏环境，再在 Windows 桌面手动检查选择、导航、拖动和取消。
 
@@ -248,7 +271,9 @@ cmake -P cmake/Verify.cmake
 
 - `successors(1)` 保留两个条件。`reachable(1)` 为 `[1, 2]`，`reachable(3)` 为 `[3]`。交换输入顺序后，各查询结果的顺序不变。
 - `successors(3)` 成功且为空。对 4 查询后继或可达集合均返回 `UnknownBlock`。
-- 单独加入重复块 1，建图返回 `DuplicateBlock`。另将一条边指向 4，返回 `UnknownBlock`。两次失败均不影响原图。
+- 单独加入重复块 1，建图返回 `DuplicateBlock`。再分别令边的源为未声明的 0 或目标为 4，返回 `UnknownBlock`，字段指出缺失的端点。失败均不影响原图。
+- 用 0、9 和 64 位无符号最大值作块标识。加入同标签不同目标的边和完全相同的边，检查按标签和目标排序且保留每一条。空图应能构建，查询 0 应返回 `UnknownBlock`。
+- 枚举块 0、1、2 之间的 9 条可能有向边，包括自环。用整数 0 到 511 的第 `3 × 源 + 目标` 位表示相应边是否存在，最低位从 0 算起。从每个块分别查询。对于三个节点的图，只需核对起点、直接后继及走两条边能到达的块，便可独立确定可达集合。
 
 ### 检查地址查询和所有权
 

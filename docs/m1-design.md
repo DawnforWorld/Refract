@@ -18,7 +18,7 @@
 
 [总体架构](architecture.md#打开文件和浏览函数需要哪些模块)沿用已确认的七个节点和依赖。R1 要求保留调用关系，选中已知目标后单独打开被调函数。[需求分析书](requirements.md#打开文件并定位代码)中的 D1、L1 至 L4、F1、F2 的汇编与图联动，以及 Q1、Q2、Q5 是本阶段的依据。
 
-[Loader](../modules/loader/include/refract/loader.hpp) 已支持 PE、ELF 与 BIN，三种输入共用 [Image](../modules/image/include/refract/image.hpp) 的地址视图。`Decoder` 已提供连续反汇编和[单条结构化指令](#新增单条解码入口)。函数分析、图、会话和桌面界面仍待实现。实测范围见[文件加载](m1-test-plan.md#结构化加载验证结果)与[单条解码](m1-test-plan.md#单条指令解码验证结果)。
+[Loader](../modules/loader/include/refract/loader.hpp) 已支持 PE、ELF 与 BIN，三种输入共用 [Image](../modules/image/include/refract/image.hpp) 的地址视图。`Decoder` 已提供连续反汇编和[单条结构化指令](#新增单条解码入口)。[图查询](#graph-只验证结构和回答查询)支持对已有的块和边构图。函数分析、会话和桌面界面仍待实现。实测范围见[文件加载](m1-test-plan.md#结构化加载验证结果)、[单条解码](m1-test-plan.md#单条指令解码验证结果)与[图查询](m1-test-plan.md#图查询验证结果)。
 
 ### 推荐的第一项替换试验
 
@@ -67,7 +67,7 @@ flowchart TB
 | --- | --- | --- |
 | PE 和 ELF | [LIEF 的 PE 解析器](https://lief.re/doc/stable/formats/pe/index.html)和 [ELF 解析器](https://lief.re/doc/stable/formats/elf/index.html) | 将文件头、节和段转换成映射，独立检查原始范围与入口 |
 | x86 和 x64 | 继续使用 [Capstone](https://www.capstone-engine.org/) | 统一指令分类、目标地址、停止原因和原始字节来源 |
-| 有向图 | [Boost.Graph](https://www.boost.org/library/latest/graph/) | 定义块标识、边条件、调用关系和未解析出口 |
+| 有向图 | [Boost.Graph 1.88.0](https://www.boost.org/doc/libs/1_88_0/libs/graph/doc/index.html) | `Graph` 验证块和边，保证查询结果顺序一致。`Function` 解释边标签、调用关系和未解析出口。 |
 | 界面和日志 | Qt 6 Widgets、spdlog | 管理界面选择和会话诊断，关闭日志后仍可查错误 |
 
 PE 的备选是 [pe-parse](https://github.com/trailofbits/pe-parse)，ELF 的备选是 [ELFIO](https://github.com/serge1/ELFIO)。分开采用两款库需要维护两套依赖和适配测试。现有两种格式共用 LIEF，保留各自的记录转换入口。若某种格式不能通过验收，可以单独替换该入口。
@@ -280,15 +280,25 @@ StepResult decode_one(ByteView bytes, X86Mode mode,
 
 ### Graph 只验证结构和回答查询
 
-`graph.hpp` 接收值类型的块标识和带标签的边。`Function` 维护块标识到地址的对应关系。`Graph` 无需知道什么是指令、地址或调用。内部使用 Boost.Graph，构图成功后持有完整数据，调用方可释放输入。
+[`graph.hpp`](../modules/graph/include/refract/graph.hpp) 的 `refract::graph::Graph` 接收块标识和边。调用方给每个块分配一个 64 位无符号的 `BlockId`，用 `Edge{source, target, label}` 表示一条有向边。`EdgeLabel` 是 32 位无符号值，含义和优先顺序由调用方定义。例如[独立示例](../tests/graph-consumer/main.cpp)用 1 表示条件成立、2 表示不成立。零是有效的标识和标签。
 
 | 入口 | 成功结果 | 失败或边界 |
 | --- | --- | --- |
-| `build(blocks, edges)` | 只读图，保留自环和同端点的不同条件 | 重复块标识返回 `DuplicateBlock`，缺端点返回 `UnknownBlock` |
-| `successors(id)` | 返回出边，按标签和目标标识排序 | 已知终点返回空列表，未知标识返回 `UnknownBlock` |
+| `Graph::build(blocks, edges)` | 返回只读图。允许空图，保留自环和每一条平行边，包括标签相同的重复边。 | 块标识重复时返回 `DuplicateBlock`。再按输入顺序检查每条边的源和目标，缺端点返回 `UnknownBlock`。 |
+| `successors(id)` | 返回全部出边，先按标签升序，再按目标标识升序排列。 | 已知终点返回空列表，未知标识返回 `UnknownBlock`。 |
 | `reachable(start)` | 返回包含起点的可达标识，去重后升序排列 | 未知起点返回 `UnknownBlock`。有环时仍能结束。 |
 
-块标识只在所属结果内有效。对外展示和跨实现比较时，`Function` 按起始地址、边标签和目标地址排序。若内部构图失败，报告构图阶段与原错误码，不发布候选。
+构图成功后可以释放输入。复制图句柄会共享只读数据，查询返回的列表可独立保留。失败时从 `error()` 读取 `code`、`block`、`field` 和 `reason`。`field` 区分重复标识 `blocks`、缺少的端点 `source` 或 `target`，以及查询参数 `id` 或 `start`。构图失败不修改已有的图。
+
+块标识只在所属结果内有效。`Function` 维护标识到起始地址的映射，负责按起始地址、边标签和目标地址展示及比较。若内部构图失败，报告构图阶段与原错误码，不发布候选。
+
+### 为什么用带标签的邻接表
+
+T05.2 的两种条件指向同一块。只按端点存储一条边会丢失一个条件。按块标识直接分配空间也无法处理相隔很远的标识。[生产实现](../modules/graph/src/graph.cpp)将排好序的块标识映射到连续的内部编号，在 Boost.Graph 的[邻接表](https://www.boost.org/doc/libs/1_88_0/libs/graph/doc/adjacency_list.html)中逐条保存边。公开接口不暴露内部编号或 Boost 类型。
+
+每次查询可达性时，[广度优先搜索](https://www.boost.org/doc/libs/1_88_0/libs/graph/doc/breadth_first_search.html)使用独立的访问标记。按编号顺序读取标记即可得到升序结果。代价是每次都要为全图的块准备并扫描标记，即使起点仅能到达一个块。若实际分析中频繁查询大图的小片段且耗时明显，再比较只记录已访问块并排序的方案。
+
+[测试用邻接表](../tests/support/reference_graph.cpp)通过有序容器和显式栈完成相同查询。两种实现各自链接[同一份调用代码](../tests/modules/graph.cpp)，可单独替换和回归，无需引入运行时注册接口。结果见[图查询验证](m1-test-plan.md#图查询验证结果)。
 
 ## Session 和 Desktop 怎样保持界面与结果一致
 
@@ -426,4 +436,4 @@ int main() {
 
 ### 按依赖顺序实现
 
-先实现 `Image` 和 BIN 路径，用 T03、T04 校验边界。再接入 PE、ELF，验证 T01、T02。结构化解码和图模块可独立验证。随后实现函数分析、会话与桌面联动，用 T05 和替换测试完成验收。
+`Image` 和 BIN 路径已通过 T03、T04 的模块检查，PE、ELF 已通过 T01、T02 的加载检查。结构化解码和图查询已经独立验证。随后实现函数分析、会话与桌面联动，用 T05 和替换测试完成验收。
