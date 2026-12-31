@@ -1,5 +1,6 @@
 #include "window.hpp"
 #include "graph.hpp"
+#include "replay.hpp"
 
 #include <spdlog/spdlog.h>
 
@@ -102,6 +103,7 @@ void Window::replace(Session next)
     history_->clear();
     compareTo_->clear();
     code_->clear();
+    replay_->setTrace({});
     tabs_->setCurrentIndex(0);
     draft_ = choices_.front();
     profiles_->setCurrentIndex(0);
@@ -122,6 +124,12 @@ void Window::open(const QString& path, std::optional<std::uint32_t> rva)
     const auto file = QFileInfo(path);
     replace(Session(decode(bytes, rva), file.fileName().toStdString()));
     sourceFile_ = file.absoluteFilePath();
+}
+
+void Window::openTrace(const QString& path)
+{
+    replay_->setTrace(parseTrace(readFile(path).toStdString(), *session_.at(0).function));
+    tabs_->setCurrentWidget(replay_);
 }
 
 void Window::loadSample(int index)

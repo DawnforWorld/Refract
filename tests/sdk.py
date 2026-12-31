@@ -2,12 +2,23 @@
 
 import sys
 import unittest
+from pathlib import Path
 
 sys.path.insert(0, sys.argv.pop(1))
 import refract as rf
 
 
 class SdkTests(unittest.TestCase):
+    def test_trace(self):
+        path = Path(__file__).parent / "data" / "diamond.trace.json"
+        f = rf.decode(rf.example_pe(rf.Architecture.x86))
+        trace = rf.parse_trace(path.read_text(encoding="utf-8"), f)
+        self.assertIsNone(trace.find(7, 4))
+        event = trace.events[trace.find(7, 5)]
+        self.assertEqual(event.missing_before, 1)
+        self.assertEqual(event.dependencies[0].certainty, rf.Certainty.missing)
+        self.assertEqual(event.instruction, f.entry + 16)
+
     def test_pe_and_edges(self):
         pe = rf.example_pe(rf.Architecture.x64)
         f = rf.decode(pe)

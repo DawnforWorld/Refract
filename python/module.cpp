@@ -2,6 +2,7 @@
 #include <pybind11/stl.h>
 
 #include <refract/session.hpp>
+#include <refract/trace.hpp>
 
 namespace py = pybind11;
 using namespace pybind11::literals;
@@ -135,4 +136,25 @@ PYBIND11_MODULE(refract, m)
         return decode({reinterpret_cast<const std::uint8_t*>(data.data()), data.size()}, rva);
     }, "input"_a, "rva"_a=py::none());
     m.def("analyze", &analyze);
+    py::class_<EventId>(m, "EventId")
+        .def_readonly("thread", &EventId::thread).def_readonly("sequence", &EventId::sequence);
+    py::enum_<Certainty>(m, "Certainty")
+        .value("observed", Certainty::observed).value("initial_unknown", Certainty::initialUnknown)
+        .value("missing", Certainty::missing);
+    py::class_<Dependency>(m, "Dependency")
+        .def_readonly("location", &Dependency::location).def_readonly("writer", &Dependency::writer)
+        .def_readonly("certainty", &Dependency::certainty);
+    py::class_<Event>(m, "Event")
+        .def_readonly("id", &Event::id).def_readonly("pc", &Event::pc)
+        .def_readonly("instruction", &Event::instruction).def_readonly("mapping", &Event::mapping)
+        .def_readonly("complete", &Event::complete).def_readonly("missing_before", &Event::missingBefore)
+        .def_readonly("reads", &Event::reads).def_readonly("writes", &Event::writes)
+        .def_readonly("dependencies", &Event::dependencies);
+    py::class_<Trace>(m, "Trace")
+        .def_readonly("run", &Trace::run).def_readonly("module", &Trace::module)
+        .def_readonly("version", &Trace::version).def_readonly("events", &Trace::events)
+        .def("find", [](const Trace& t, std::uint32_t tid, std::uint64_t seq) {
+            return t.find({tid, seq});
+        });
+    m.def("parse_trace", &parseTrace);
 }

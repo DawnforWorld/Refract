@@ -17,11 +17,13 @@ class QTabWidget;
 class QTreeWidget;
 class QTreeWidgetItem;
 class GraphView;
+class Replay;
 
 class Window final : public QMainWindow {
 public:
     explicit Window(QWidget* parent = nullptr);
     void open(const QString& path, std::optional<std::uint32_t> rva = {});
+    void openTrace(const QString& path);
     const refract::Session& session() const { return session_; }
 
 protected:
@@ -72,6 +74,7 @@ private:
     QTreeWidget* history_{};
     QTreeWidget* code_{};
     GraphView* graph_{};
+    Replay* replay_{};
     QLabel* summary_{};
     QLabel* detail_{};
     QTabWidget* tabs_{};

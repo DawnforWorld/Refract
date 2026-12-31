@@ -1,0 +1,21 @@
+{
+  "traceVersion": 1,
+  "run": "demo-01",
+  "module": "diamond32",
+  "codeVersion": "1",
+  "staticEntry": 4198400,
+  "runtimeEntry": 8192,
+  "events": [
+    {"thread": 7, "seq": 1, "pc": 8192, "bytes": [133,201], "reads": [{"reg":"ecx","value":1}], "writes": [{"reg":"zf","value":0}]},
+    {"thread": 7, "seq": 2, "pc": 8194, "reads": [{"reg":"zf"}], "writes": []},
+    {"thread": 8, "seq": 1, "pc": 9000, "reads": [], "writes": [{"memory":64,"size":2,"value":258},{"reg":"eax","value":77}]},
+    {"thread": 7, "seq": 3, "pc": 8196, "bytes": [184,10,0,0,0], "reads": [], "writes": [{"reg":"eax","value":10}]},
+    {"thread": 8, "seq": 2, "pc": 9001, "reads": [], "writes": [{"memory":65,"size":1,"value":3}]},
+    {"thread": 7, "seq": 5, "pc": 8208, "reads": [{"reg":"eax"}], "writes": [{"reg":"eax","value":30}]},
+    {"thread": 8, "seq": 3, "pc": 9002, "reads": [{"memory":64,"size":2},{"reg":"eax"}], "writes": []},
+    {"thread": 7, "seq": 6, "pc": 8211, "reads": [{"reg":"eax"}], "writes": []},
+    {"thread": 7, "seq": 7, "pc": 9003, "reads": [], "writes": [{"memory":64,"size":1,"value":10}]},
+    {"thread": 8, "seq": 4, "pc": 9004, "reads": [{"memory":64,"size":2}], "writes": []},
+    {"thread": 8, "seq": 5, "pc": 8192, "bytes": [144]}
+  ]
+}

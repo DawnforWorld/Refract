@@ -113,6 +113,23 @@ void desktop()
     const auto id = session.cursor();
     window.open(project.fileName());
     CHECK(session.cursor() == id && session.current().analysis->reachable.size() == 3);
+    rejects([&] { window.openTrace("data/diamond.trace.json"); });
+    window.findChild<QAction*>("sample1")->trigger();
+    window.openTrace("data/diamond.trace.json");
+    auto* events = window.findChild<QTreeWidget*>("events");
+    CHECK(events->topLevelItemCount() == 11 && events->currentItem() == events->topLevelItem(0));
+    window.findChild<QComboBox*>("threads")->setCurrentIndex(1);
+    auto* seq = window.findChild<QLineEdit*>("sequence");
+    seq->setText("3");
+    click("seek");
+    CHECK(events->currentItem() == events->topLevelItem(3));
+    CHECK(code->currentItem()->text(0) == "0x401004");
+    seq->setText("4");
+    click("seek");
+    CHECK(events->currentItem() == events->topLevelItem(3));
+    click("nextEvent");
+    CHECK(events->currentItem() == events->topLevelItem(5));
+    CHECK(code->currentItem()->text(0) == "0x401010");
 }
 } // namespace
 

@@ -1,5 +1,6 @@
 #include "window.hpp"
 #include "graph.hpp"
+#include "replay.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -274,6 +275,16 @@ void Window::setup()
     definitions_->setColumnWidth(1, 440);
     definitions_->setUniformRowHeights(false);
     tabs_->addTab(definitions_, "SSA · 定义与使用");
+    replay_ = new Replay;
+    tabs_->addTab(replay_, "Trace 回放");
+    replay_->onImport = [this] {
+        attempt([&] {
+            const auto path = QFileDialog::getOpenFileName(this, "导入 Trace", {}, "JSON (*.json)");
+            if (!path.isEmpty())
+                openTrace(path);
+        });
+    };
+    replay_->locate = [this](Address id) { code_->setCurrentItem(rows_.at(id)); };
     connect(definitions_, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem* item) {
         const auto id = item->data(0, Qt::UserRole).toULongLong();
         if (rows_.contains(id))
