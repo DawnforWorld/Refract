@@ -5,6 +5,12 @@ if(NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8 OR NOT CMAKE_CXX_COMPILER_ARCHITE
     message(FATAL_ERROR "Refract requires the Windows x64 MSVC toolchain.")
 endif()
 
+if(PROJECT_IS_TOP_LEVEL)
+    set(CMAKE_CXX_STANDARD 17)
+    set(CMAKE_CXX_STANDARD_REQUIRED ON)
+    set(CMAKE_CXX_EXTENSIONS OFF)
+endif()
+
 option(REFRACT_BUILD_TESTS "Build Refract tests (including the Qt integration test)" ${PROJECT_IS_TOP_LEVEL})
 include(cmake/Dependencies.cmake)
 add_subdirectory(modules/decoder)

@@ -24,10 +24,13 @@ struct Handle {
 
 } // namespace
 
-DecodeResult decode_x86(std::span<const std::uint8_t> bytes, X86Mode mode, std::uint64_t address)
+DecodeResult decode_x86(ByteView bytes, X86Mode mode, std::uint64_t address)
 {
-    if (bytes.empty()) {
+    if (bytes.size == 0) {
         return {};
+    }
+    if (!bytes.data) {
+        throw std::invalid_argument("Non-empty decoder input requires a valid byte buffer");
     }
     Handle handle(mode);
     const auto release = [](cs_insn* instruction) { cs_free(instruction, 1); };
@@ -35,8 +38,8 @@ DecodeResult decode_x86(std::span<const std::uint8_t> bytes, X86Mode mode, std::
     if (!insn) {
         throw std::runtime_error("Cannot allocate decoder instruction");
     }
-    const auto* cursor = bytes.data();
-    auto remaining = bytes.size();
+    const auto* cursor = bytes.data;
+    auto remaining = bytes.size;
     DecodeResult result;
     while (remaining && cs_disasm_iter(handle.value, &cursor, &remaining, &address, insn.get())) {
         result.instructions.push_back({insn->address, insn->size, insn->mnemonic, insn->op_str});
@@ -44,7 +47,7 @@ DecodeResult decode_x86(std::span<const std::uint8_t> bytes, X86Mode mode, std::
     if (const auto error = cs_errno(handle.value); error != CS_ERR_OK) {
         throw std::runtime_error(cs_strerror(error));
     }
-    result.bytes_consumed = bytes.size() - remaining;
+    result.bytes_consumed = bytes.size - remaining;
     return result;
 }
 
