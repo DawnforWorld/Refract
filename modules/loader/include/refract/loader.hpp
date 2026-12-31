@@ -6,15 +6,18 @@
 #include <cstdint>
 #include <filesystem>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <vector>
 
 namespace refract::loader {
 
-enum class Format { Auto, Bin };
+enum class Format { Auto, Bin, Pe, Elf };
+enum class FileKind { Raw, Executable, DynamicLibrary, SharedObject };
 
 struct Options {
     Format format{Format::Auto};
+    // Mode, file_offset, length and base are BIN settings. Only start also applies to PE/ELF.
     std::optional<image::Mode> mode;
     image::FileOffset file_offset{0};
     std::optional<std::uint64_t> length; // Omitted means the rest of this input.
@@ -27,10 +30,10 @@ struct Options {
     [[nodiscard]] static Options raw_x64() { return raw(image::Mode::x64); }
 };
 
-enum class Stage { Read, Identify, Mapping, Start };
+enum class Stage { Read, Identify, Mapping, Start, Parse };
 enum class ErrorCode {
     ReadFailed, EmptyInput, UnknownFormat, UnsupportedArch, ModeRequired,
-    OutOfRange, InvalidMapping, AddressOverflow, InvalidStart, LimitReached
+    OutOfRange, InvalidMapping, AddressOverflow, InvalidStart, LimitReached, MalformedHeader, BackendFailure
 };
 
 struct Error {
@@ -42,6 +45,7 @@ struct Error {
     std::optional<image::Address> address{};
     std::optional<image::FileOffset> file_offset{};
     std::optional<std::size_t> region_id{};
+    std::optional<std::uint64_t> field_value{};
 };
 
 template<class T>
@@ -54,10 +58,32 @@ struct RawRange {
     std::uint64_t length;
 };
 
+// One summary per mapped PE section or ELF PT_LOAD, in Image::regions() order.
+// table_index is the original (unfiltered) section/program header index.
+struct RegionInfo {
+    std::size_t table_index;
+    std::string name;
+    std::uint32_t flags;
+    std::uint64_t declared_file_size; // Includes PE alignment padding.
+};
+
+enum class NoticeCode { NoEntry, UnusableEntry, EmptyVirtualSection };
+
+struct Notice {
+    NoticeCode code;
+    std::optional<std::size_t> region_id{};
+    std::optional<image::Address> address{};
+};
+
 struct LoadedImage {
     image::Image view;
     Format format;
     std::optional<image::Address> start;
+    FileKind kind{FileKind::Raw};
+    std::optional<image::Address> image_base{}; // PE only
+    std::optional<std::uint64_t> raw_entry{}; // PE RVA or ELF e_entry, including a declared zero
+    std::vector<RegionInfo> records{};
+    std::vector<Notice> notices{};
 
     [[nodiscard]] std::optional<RawRange> raw_range() const;
     [[nodiscard]] image::Location locate(image::Address address) const { return view.locate(address); }

@@ -15,12 +15,36 @@ if(TARGET Refract::Image)
 endif()
 
 if(TARGET Refract::Loader)
+    refract_test_executable(parser_tests modules/loader_protocol.cpp Refract::Loader)
+    target_include_directories(parser_tests PRIVATE "${PROJECT_SOURCE_DIR}/modules/loader/src")
+    set_target_properties(parser_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/without-adapter")
+    foreach(case IN ITEMS replacement protocol missing_dll)
+        add_test(NAME loader_${case} COMMAND parser_tests ${case})
+        set_tests_properties(loader_${case} PROPERTIES LABELS "Loader;Q2;formats")
+    endforeach()
+
     refract_test_executable(bin_tests modules/loader_bin.cpp Refract::Loader)
     foreach(id IN ITEMS T03 T04)
         add_test(NAME ${id}_bin COMMAND bin_tests ${id}
             "${CMAKE_CURRENT_BINARY_DIR}/fixtures/$<CONFIG>/${id}")
         set_tests_properties(${id}_bin PROPERTIES LABELS "Loader;${id}")
     endforeach()
+endif()
+
+if(TARGET refract_format_adapter)
+    refract_test_executable(format_tests modules/loader_formats.cpp Refract::Loader)
+    set_target_properties(format_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/formats")
+    refract_deploy_format_adapter(format_tests)
+    foreach(id IN ITEMS T01 T02 T04)
+        add_test(NAME ${id}_formats COMMAND format_tests ${id}
+            "${CMAKE_CURRENT_BINARY_DIR}/fixtures/$<CONFIG>/${id}")
+        set_tests_properties(${id}_formats PROPERTIES LABELS "Loader;${id};formats")
+    endforeach()
+    set_tests_properties(T01_formats T02_formats PROPERTIES FIXTURES_SETUP format_samples)
+    add_test(NAME format_fixture_layout COMMAND "${CMAKE_COMMAND}"
+        "-DROOT=${CMAKE_CURRENT_BINARY_DIR}/fixtures/$<CONFIG>"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/support/CheckFormatFixtures.cmake")
+    set_tests_properties(format_fixture_layout PROPERTIES FIXTURES_REQUIRED format_samples LABELS "formats")
 endif()
 
 if(TARGET Refract::Decoder)
@@ -38,14 +62,26 @@ if(TARGET Refract::Decoder)
     add_test(NAME toolchain COMMAND refract_smoke -platform offscreen)
     set_tests_properties(toolchain PROPERTIES TIMEOUT 15)
 
-    if(TARGET Refract::Loader)
-        refract_test_executable(bin_decode integration/bin_decode.cpp Refract::Loader Refract::Decoder)
-        set_target_properties(bin_decode PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/modes")
-        add_custom_command(TARGET bin_decode POST_BUILD
+endif()
+
+if(TARGET Refract::Loader AND TARGET Refract::Decoder)
+    function(refract_decode_test name dir)
+        refract_test_executable(${name} integration/${name}.cpp Refract::Loader Refract::Decoder)
+        set_target_properties(${name} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/${dir}")
+        add_custom_command(TARGET ${name} POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                $<TARGET_RUNTIME_DLLS:bin_decode> $<TARGET_FILE_DIR:bin_decode>
+                $<TARGET_RUNTIME_DLLS:${name}> $<TARGET_FILE_DIR:${name}>
             COMMAND_EXPAND_LISTS VERBATIM)
-        add_test(NAME T03_bin_modes COMMAND bin_decode)
-        set_tests_properties(T03_bin_modes PROPERTIES LABELS "T03;Loader;Decoder")
+    endfunction()
+
+    refract_decode_test(bin_decode modes)
+    add_test(NAME T03_bin_modes COMMAND bin_decode)
+    set_tests_properties(T03_bin_modes PROPERTIES LABELS "T03;Loader;Decoder")
+
+    if(TARGET refract_format_adapter)
+        refract_decode_test(formats_decode decode)
+        refract_deploy_format_adapter(formats_decode)
+        add_test(NAME formats_decode COMMAND formats_decode)
+        set_tests_properties(formats_decode PROPERTIES LABELS "T01;T02;Loader;Decoder;formats")
     endif()
 endif()

@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 
 cmake_path(GET CMAKE_CURRENT_LIST_DIR PARENT_PATH repo)
-set(consumers consumer loader-consumer)
+set(consumers consumer loader-consumer format-consumer)
 
 function(refract_verify_step)
     execute_process(
@@ -13,10 +13,11 @@ function(refract_verify_step)
     )
 endfunction()
 
-refract_verify_step("${CMAKE_COMMAND}" --preset windows-x64)
+refract_verify_step("${CMAKE_COMMAND}" --preset windows-x64
+    -DREFRACT_BUILD_TESTS=ON -DREFRACT_BUILD_FORMAT_ADAPTER=ON)
 foreach(consumer IN LISTS consumers)
     set(packages)
-    if(consumer STREQUAL "consumer")
+    if(NOT consumer STREQUAL "loader-consumer")
         set(packages "-DREFRACT_PACKAGES_DIR:PATH=${repo}/out/packages")
     endif()
     refract_verify_step("${CMAKE_COMMAND}" -S "tests/${consumer}" -B "out/build/${consumer}"
@@ -32,4 +33,10 @@ foreach(config IN ITEMS Debug Release)
         refract_verify_step("${CMAKE_CTEST_COMMAND}" --test-dir "out/build/${consumer}"
             -C "${config}" --output-on-failure --no-tests=error)
     endforeach()
+endforeach()
+
+# Each build tree produces one Release /MT adapter for both caller configurations.
+foreach(dir IN ITEMS windows-x64/tests/formats windows-x64/tests/decode format-consumer)
+    refract_verify_step("${CMAKE_COMMAND}" -E compare_files
+        "out/build/${dir}/Debug/refract_formats.dll" "out/build/${dir}/Release/refract_formats.dll")
 endforeach()

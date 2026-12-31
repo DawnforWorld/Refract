@@ -1,4 +1,4 @@
-#include <refract/loader.hpp>
+#include "structured.hpp"
 
 #include <fstream>
 #include <limits>
@@ -6,9 +6,8 @@
 #include <utility>
 
 namespace refract::loader {
-namespace {
 
-Error mapping_error(const image::Error& error)
+Error detail::mapping_error(const image::Error& error, Format format)
 {
     auto stage = Stage::Mapping;
     auto code = ErrorCode::InvalidMapping;
@@ -19,13 +18,13 @@ Error mapping_error(const image::Error& error)
         break;
     case image::ErrorCode::OutOfRange:
         code = ErrorCode::OutOfRange;
-        if (field == "file_length") {
+        if (format == Format::Bin && field == "file_length") {
             field = "length";
         }
         break;
     case image::ErrorCode::AddressOverflow:
         code = ErrorCode::AddressOverflow;
-        field = "base";
+        field = format == Format::Bin ? "base" : "address";
         break;
     case image::ErrorCode::InvalidStart:
         code = ErrorCode::InvalidStart;
@@ -38,6 +37,7 @@ Error mapping_error(const image::Error& error)
             error.region_id};
 }
 
+namespace {
 Result<LoadedImage> load_raw(image::Input input, const Options& options)
 {
     if (!options.mode) {
@@ -57,11 +57,11 @@ Result<LoadedImage> load_raw(image::Input input, const Options& options)
     const image::Region region{options.base, length, options.file_offset, length};
     auto view = image::Image::create(std::move(input), *options.mode, {region});
     if (!view.ok()) {
-        return mapping_error(view.error());
+        return detail::mapping_error(view.error(), Format::Bin);
     }
     const auto start = view.value().check_start(options.start.value_or(image::Address{0}));
     if (!start.ok()) {
-        return mapping_error(start.error());
+        return detail::mapping_error(start.error(), Format::Bin);
     }
     return LoadedImage{std::move(view).value(), Format::Bin, start.value()};
 }
@@ -101,9 +101,7 @@ Result<LoadedImage> load_bytes(std::vector<std::uint8_t> bytes, const Options& o
         if (options.format == Format::Bin) {
             return load_raw(std::move(input), options);
         }
-        // Raw data must never be selected by extension or as a fallback for an unknown header.
-        return Error{Stage::Identify, ErrorCode::UnknownFormat, "format",
-                     "No supported header recognized", input.id()};
+        return detail::load_with(std::move(input), options, detail::parse_formats);
     } catch (const std::bad_alloc&) {
         return Error{Stage::Mapping, ErrorCode::LimitReached, "input", "Not enough memory to map input"};
     }

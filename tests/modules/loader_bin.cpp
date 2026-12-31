@@ -1,9 +1,9 @@
 #include <refract/loader.hpp>
 
 #include "check.hpp"
+#include "formats.hpp"
 
 #include <algorithm>
-#include <array>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -21,11 +21,8 @@ using Bytes = std::vector<std::uint8_t>;
 
 Bytes sample()
 {
-    constexpr std::array<std::uint8_t, 18> code{
-        0x85, 0xC0, 0x74, 0x06, 0xE8, 0x07, 0x00, 0x00, 0x00,
-        0xC3, 0xFF, 0xE0, 0x90, 0x90, 0x90, 0x90, 0x90, 0xC3};
     Bytes bytes(0x300);
-    std::copy(code.begin(), code.end(), bytes.begin() + 0x120);
+    std::copy(fixtures::code.begin(), fixtures::code.end(), bytes.begin() + 0x120);
     return bytes;
 }
 

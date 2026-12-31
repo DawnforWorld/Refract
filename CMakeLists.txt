@@ -17,6 +17,13 @@ include(cmake/Dependencies.cmake)
 include(cmake/Architecture.cmake)
 add_subdirectory(modules)
 
+if(TARGET Refract::Loader)
+    option(REFRACT_BUILD_FORMAT_ADAPTER "Build the private PE/ELF adapter" ${PROJECT_IS_TOP_LEVEL})
+    if(REFRACT_BUILD_FORMAT_ADAPTER)
+        include(cmake/FormatAdapter.cmake)
+    endif()
+endif()
+
 if(REFRACT_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
