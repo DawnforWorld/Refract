@@ -8,17 +8,33 @@ endif()
 find_package(Qt6 REQUIRED COMPONENTS Widgets)
 find_package(capstone CONFIG REQUIRED)
 find_package(spdlog CONFIG REQUIRED)
+find_package(boost_graph CONFIG REQUIRED)
+find_package(nlohmann_json CONFIG REQUIRED)
 
-enable_testing()
-add_executable(refract_smoke tests/toolchain.cpp)
-target_compile_features(refract_smoke PRIVATE cxx_std_20)
-set_target_properties(refract_smoke PROPERTIES CXX_EXTENSIONS OFF)
-target_link_libraries(refract_smoke PRIVATE Qt6::Widgets capstone::capstone spdlog::spdlog)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
 if(MSVC)
-    target_compile_options(refract_smoke PRIVATE /W4 /permissive- /utf-8)
+    add_compile_options(/W4 /permissive- /utf-8 /bigobj /MP)
 endif()
 
-add_test(NAME toolchain COMMAND refract_smoke -platform offscreen)
-set_tests_properties(toolchain PROPERTIES
-    ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
-    TIMEOUT 15)
+add_library(refract_core STATIC src/pe.cpp src/decode.cpp src/model.cpp
+    src/passes.cpp src/session.cpp src/storage.cpp)
+target_include_directories(refract_core PUBLIC include)
+target_link_libraries(refract_core PRIVATE capstone::capstone Boost::graph nlohmann_json::nlohmann_json)
+
+include(CTest)
+if(BUILD_TESTING)
+    function(refract_test name source)
+        add_executable(${name} ${source})
+        target_link_libraries(${name} PRIVATE ${ARGN})
+        add_test(NAME ${name} COMMAND ${name})
+        set_tests_properties(${name} PROPERTIES
+            ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+            TIMEOUT 30)
+    endfunction()
+    refract_test(refract_smoke tests/toolchain.cpp Qt6::Widgets capstone::capstone spdlog::spdlog)
+    refract_test(static_analysis tests/static.cpp refract_core)
+    refract_test(workflows tests/workflows.cpp refract_core)
+endif()

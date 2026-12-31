@@ -1,0 +1,80 @@
+#pragma once
+
+#include <cstdint>
+#include <map>
+#include <optional>
+#include <set>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace refract {
+using Address = std::uint64_t;
+using Bytes = std::vector<std::uint8_t>;
+
+enum class Architecture { x86, x64 };
+enum class EdgeKind { taken, fallthrough, jump, next };
+enum class Operation { unknown, assign, add, sub, bitAnd, bitOr, bitXor, branch, ret, nop };
+
+// An empty name denotes a u32 literal. A register read always refers to the pre-state.
+struct Operand {
+    std::string name;
+    std::uint32_t value{};
+    bool operator==(const Operand&) const = default;
+};
+
+struct Edge {
+    EdgeKind kind{};
+    std::optional<Address> target;
+    std::string unresolved;
+    bool operator==(const Edge&) const = default;
+};
+
+struct Instruction {
+    Address address{};
+    Bytes bytes;
+    std::string assembly;
+    Operation op{};
+    std::string destination;
+    std::vector<Operand> args;
+    std::vector<Edge> exits;
+    bool writesFlags{};
+    bool operator==(const Instruction&) const = default;
+};
+
+struct Function {
+    Architecture arch{};
+    Address entry{};
+    std::map<Address, std::vector<Instruction>> blocks;
+    bool operator==(const Function&) const = default;
+};
+
+struct Analysis {
+    std::set<Address> reachable;
+    std::map<Address, Address> idom;
+    bool operator==(const Analysis&) const = default;
+};
+
+std::string hex(Address address);
+std::string edgeName(EdgeKind kind);
+std::string describe(const Edge& edge);
+std::string render(const Instruction& inst, Architecture arch);
+void validate(const Function& function);
+Analysis analyze(const Function& function);
+
+struct Section {
+    std::uint32_t rva, size, fileOffset;
+};
+struct Image {
+    Architecture arch;
+    Address base;
+    Address entry;
+    std::vector<Section> executable;
+};
+
+// All mappings refer to file-backed executable bytes. No native code is run.
+Image parsePe(std::span<const std::uint8_t> file);
+Function decode(std::span<const std::uint8_t> file, std::optional<std::uint32_t> rva = {});
+Function integerExample();
+Bytes examplePe(Architecture arch);
+} // namespace refract
