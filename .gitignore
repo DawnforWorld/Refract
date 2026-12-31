@@ -1,5 +1,12 @@
 /build/
 /out/
+/.ai/*
+!/.ai/status.md
+!/.ai/drafts/
+/.ai/drafts/*
+!/.ai/drafts/*.md
+/docs/**/*.docx
+/docs/**/*.pdf
 /.vs/
 /CMakeUserPresets.json
 *.user
