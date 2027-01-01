@@ -110,6 +110,9 @@ void studio()
     CHECK(steps->currentItem() == steps->topLevelItem(1));
     second->findChild<QPushButton*>("simPrev")->click();
     CHECK(steps->currentItem() == steps->topLevelItem(0));
+    second->findChild<QCheckBox*>("simulateCalls")->click();
+    second->findChild<QPushButton*>("simulate")->click();
+    CHECK(second->findChild<QLabel*>("simulationInfo")->text().contains("rax=0xE2"));
     capture(".simulate.png");
     inputs->clear();
     CHECK(!steps->topLevelItemCount());

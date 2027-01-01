@@ -1,6 +1,7 @@
 #include "window.hpp"
 #include <refract/simulate.hpp>
 
+#include <QCheckBox>
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
@@ -33,7 +34,7 @@ Address number(const QString& text)
     return value;
 }
 
-Simulation runModel(const Function& f, const QString& source)
+Simulation runModel(const Workspace& workspace, const QString& source, bool followCalls)
 {
     std::map<std::string, Address> registers;
     std::map<Address, std::uint8_t> memory;
@@ -56,7 +57,7 @@ Simulation runModel(const Function& f, const QString& source)
             throw std::invalid_argument("重复的寄存器输入");
         }
     }
-    return simulate(f, std::move(registers), std::move(memory));
+    return workspace.simulate(std::move(registers), std::move(memory), 1024, followCalls);
 }
 } // namespace
 
@@ -72,6 +73,10 @@ void Window::setupSimulation()
     simulationInput_->setObjectName("simulationInput");
     simulationInput_->setToolTip("使用完整寄存器名，多个输入用空格分隔。内存按地址递增填写字节，如 [0x2000]=78563412。");
     line->addWidget(simulationInput_, 1);
+    simulateCalls_ = new QCheckBox("跟随直接调用");
+    simulateCalls_->setObjectName("simulateCalls");
+    simulateCalls_->setToolTip("仅跟随模块内近调用，使用各函数当前版本。双击内层步骤可以打开该函数。");
+    line->addWidget(simulateCalls_);
     line->addWidget(button("模拟", "simulate", [this] { runSimulation(); }));
     const auto move = [this](int delta) {
         if (!simulationSteps_->topLevelItemCount()) {
@@ -92,7 +97,7 @@ void Window::setupSimulation()
     pane->addWidget(simulationInfo_);
     simulationSteps_ = new QTreeWidget;
     simulationSteps_->setObjectName("simulationSteps");
-    simulationSteps_->setHeaderLabels({"步", "指令 RVA", "当前 IR", "读取", "写入", "标志位", "下一 RVA"});
+    simulationSteps_->setHeaderLabels({"步", "指令 RVA", "当前 IR", "读取", "写入", "标志位", "下一 RVA", "深度"});
     simulationSteps_->setUniformRowHeights(true);
     simulationSteps_->setRootIsDecorated(false);
     simulationSteps_->setAlternatingRowColors(true);
@@ -104,10 +109,16 @@ void Window::setupSimulation()
     tabs_->addTab(simulationPage_, "IR 模拟");
     connect(simulationInput_, &QLineEdit::returnPressed, this, [this] { attempt([this] { runSimulation(); }); });
     connect(simulationInput_, &QLineEdit::textChanged, this, [this] { resetSimulation(); });
+    connect(simulateCalls_, &QCheckBox::toggled, this, [this] { resetSimulation(); });
+    connect(simulationSteps_, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem* item) {
+        const auto va = item->data(0, Qt::UserRole).toULongLong();
+        const auto owner = item->data(1, Qt::UserRole).toULongLong();
+        attempt([&] { navigate(va, owner); });
+    });
     connect(simulationSteps_, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem* item) {
         if (item && simulated_.lock() == session_.current().function) {
             const auto va = item->data(0, Qt::UserRole).toULongLong();
-            if (rows_.contains(va))
+            if (item->data(1, Qt::UserRole).toULongLong() == workspace_.location().function && rows_.contains(va))
                 code_->setCurrentItem(rows_.at(va));
         }
     });
@@ -117,7 +128,7 @@ void Window::resetSimulation()
 {
     simulated_.reset();
     simulationSteps_->clear();
-    simulationInfo_->setText("从当前版本的函数入口开始  ·  最多 1024 步  ·  遇到缺失输入或调用时停止");
+    simulationInfo_->setText("从当前版本的函数入口开始  ·  最多 1024 步  ·  遇到缺失输入或未知操作时停止");
     simulationInfo_->setToolTip({});
     simulationInput_->setPlaceholderText(session_.current().function->arch == Architecture::x64
         ? "例如 rcx=7 rdx=4 rsp=0x100000" : "例如 ecx=7 esp=0x100000 [0x100004]=04000000");
@@ -127,29 +138,31 @@ void Window::runSimulation()
 {
     resetSimulation();
     const auto& f = *session_.current().function;
-    const auto result = runModel(f, simulationInput_->text());
+    const auto result = runModel(workspace_, simulationInput_->text(), simulateCalls_->isChecked());
     simulated_ = session_.current().function;
     simulationVersion_ = session_.cursor();
     const auto base = workspace_.module()->image().base;
     const auto rva = [base](Address va) { return str(hex(va-base)); };
-    std::map<Address, QString> text;
-    for (const auto& [_, block] : f.blocks)
-        for (const auto& inst : block)
-            text.emplace(inst.address, str(refract::render(inst, f.arch)));
     int i = 0;
     for (const auto& step : result.steps) {
+        const auto ir = QString(int(step.depth * 2), ' ') + str(result.listing.at({step.function, step.instruction}));
         auto* row = new QTreeWidgetItem(simulationSteps_, {QString::number(++i), rva(step.instruction),
-            text.at(step.instruction), accesses(step.reads), accesses(step.writes), str(step.flags),
-            step.next ? rva(*step.next) : "—"});
+            ir, accesses(step.reads), accesses(step.writes), str(step.flags),
+            step.next ? rva(*step.next) : "—", QString::number(step.depth)});
         row->setData(0, Qt::UserRole, qulonglong(step.instruction));
-        row->setForeground(1, QColor("#92c4ff"));
+        row->setData(1, Qt::UserRole, qulonglong(step.function));
+        row->setToolTip(1, "函数 RVA  " + rva(step.function) + "    ·    双击定位");
+        row->setForeground(1, QColor(step.depth ? "#bfa3eb" : "#92c4ff"));
         row->setForeground(4, QColor("#80dccd"));
-        for (int col = 1; col < row->columnCount(); ++col)
+        for (int col = 2; col < row->columnCount(); ++col)
             row->setToolTip(col, row->text(col));
     }
     if (result.stop != "return" && result.stop != "unresolved edge") {
-        auto* stop = new QTreeWidgetItem(simulationSteps_, {"停止", rva(result.pc), text.at(result.pc), str(result.stop)});
+        const auto it = result.listing.find({result.function, result.pc});
+        auto* stop = new QTreeWidgetItem(simulationSteps_, {"停止", rva(result.pc),
+            it == result.listing.end() ? QString{} : str(it->second), str(result.stop)});
         stop->setData(0, Qt::UserRole, qulonglong(result.pc));
+        stop->setData(1, Qt::UserRole, qulonglong(result.function));
         stop->setForeground(0, QColor("#efbc78"));
         stop->setToolTip(3, str(result.stop));
     }

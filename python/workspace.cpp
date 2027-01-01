@@ -135,6 +135,8 @@ void bindWorkspace(py::module_& m)
         })
         .def("focus", &Workspace::focus)
         .def("stack", &Workspace::stack, "with_callers"_a=true, "windows_abi"_a=false)
+        .def("simulate", &Workspace::simulate, "registers"_a=py::dict(), "memory"_a=py::dict(),
+             "limit"_a=1024, "follow_calls"_a=false)
         .def("navigate", &Workspace::navigate, "function"_a, "instruction"_a=py::none())
         .def("back", &Workspace::back).def("forward", &Workspace::forward)
         .def_property_readonly("visited", &Workspace::visited);

@@ -214,10 +214,12 @@ PYBIND11_MODULE(refract, m)
         .def_readonly("name", &SimAccess::name).def_readonly("address", &SimAccess::address)
         .def_readonly("bits", &SimAccess::bits).def_readonly("value", &SimAccess::value);
     py::class_<SimStep>(m, "SimStep")
+        .def_readonly("function", &SimStep::function).def_readonly("depth", &SimStep::depth)
         .def_readonly("instruction", &SimStep::instruction)
         .def_readonly("reads", &SimStep::reads).def_readonly("writes", &SimStep::writes)
         .def_readonly("next", &SimStep::next).def_readonly("flags", &SimStep::flags);
     py::class_<Simulation>(m, "Simulation")
+        .def_readonly("function", &Simulation::function).def_readonly("listing", &Simulation::listing)
         .def_readonly("registers", &Simulation::registers).def_readonly("memory", &Simulation::memory)
         .def_readonly("steps", &Simulation::steps).def_readonly("stop", &Simulation::stop)
         .def_readonly("pc", &Simulation::pc);

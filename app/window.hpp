@@ -134,6 +134,7 @@ private:
     QWidget* simulationPage_{};
     QTreeWidget* simulationSteps_{};
     QLineEdit* simulationInput_{};
+    QCheckBox* simulateCalls_{};
     QLabel* simulationInfo_{};
     std::weak_ptr<const refract::Function> simulated_;
     Id simulationVersion_{};

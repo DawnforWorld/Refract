@@ -14,6 +14,8 @@ struct SimStep {
     std::vector<SimAccess> reads, writes;
     std::optional<Address> next;
     std::string flags;
+    Address function{};
+    unsigned depth{};
 };
 struct Simulation {
     std::vector<SimStep> steps;
@@ -21,6 +23,8 @@ struct Simulation {
     std::map<Address, std::uint8_t> memory;
     std::string stop;
     Address pc{};
+    Address function{};
+    std::map<std::pair<Address, Address>, std::string> listing;
 };
 
 // The model is closed over one IR snapshot and explicitly provided input bytes.

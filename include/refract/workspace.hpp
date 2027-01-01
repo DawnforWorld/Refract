@@ -3,6 +3,7 @@
 #include <refract/module.hpp>
 #include <refract/session.hpp>
 #include <refract/trace.hpp>
+#include <refract/simulate.hpp>
 
 namespace refract {
 struct Location {
@@ -64,6 +65,9 @@ public:
     const FunctionPage& page() const { return active_; }
     Location location() const;
     StackReport stack(bool withCallers = true, bool windowsAbi = false) const;
+    Simulation simulate(std::map<std::string, Address> registers = {},
+                        std::map<Address, std::uint8_t> memory = {},
+                        unsigned limit = 1024, bool followCalls = false) const;
     std::size_t visited() const { return others_.size() + 1; }
     void focus(Address instruction);
     void navigate(Address function, std::optional<Address> instruction = {});

@@ -1,6 +1,7 @@
 """Exercise the same immutable history and validation as the desktop app."""
 
 import json
+import random
 import sys
 import unittest
 from pathlib import Path
@@ -15,6 +16,21 @@ class SdkTests(unittest.TestCase):
         w = rf.Workspace.open((binary_dir / "module_fixture.dll").read_bytes())
         caller = next(a for a, s in w.module.functions.items() if s.name == "shipping_cost")
         w.navigate(caller)
+        inputs = {"rcx": 7, "rdx": 4, "rsp": 0x100000, "rdi": 0}
+        self.assertEqual(w.simulate(inputs).stop, "call")
+        run = w.simulate(inputs, follow_calls=True)
+        self.assertEqual(run.stop, "return")
+        self.assertEqual(run.registers["rax"], 226)
+        self.assertEqual(run.registers["rsp"], inputs["rsp"])
+        self.assertEqual(max(step.depth for step in run.steps), 1)
+        self.assertEqual(w.location[0], caller)
+        rng = random.Random(1001)
+        for x in [0, 1, 7, 0x7fffffff, 0x80000000, 0xffffffff] + [rng.randrange(1 << 32) for _ in range(250)]:
+            result = w.simulate(dict(inputs, rcx=x, rdi=0x99), follow_calls=True)
+            self.assertEqual(result.stop, "return")
+            self.assertEqual(result.registers["rax"], (13 * x + 135) & 0xffffffff)
+            self.assertEqual(result.registers["rsp"], inputs["rsp"])
+            self.assertEqual(result.registers["rdi"], 0x99)
         target = next(ref.target for ref in w.module.outgoing(caller) if ref.kind == "call")
         w.navigate(target)
         f = w.session.current.function

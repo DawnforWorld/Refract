@@ -1,5 +1,6 @@
 #include "test.hpp"
 #include <refract/simulate.hpp>
+#include <refract/workspace.hpp>
 
 using namespace refract;
 
@@ -51,6 +52,34 @@ void tests()
     auto bounded = simulate(call);
     CHECK(bounded.stop == "call" && bounded.steps.size() == 1 && bounded.registers.at("rax") == 0);
     CHECK(simulate(code({0x74,0,0xc3})).stop == "unknown condition");
+
+    auto file = examplePe(Architecture::x64);
+    const Bytes bad{0xe8,1,0,0,0,0xc3,0x48,0xc7,4,0x24,0,0,0,0,0xc3};
+    std::copy(bad.begin(), bad.end(), file.begin()+0x200);
+    auto w = Workspace::open(file, "unbalanced");
+    auto base = w.location().function;
+    auto stopped = w.simulate({{"rsp",1024}}, {}, 256, true);
+    CHECK(stopped.stop == "return address mismatch" && stopped.pc == base+14);
+    CHECK(stopped.steps.size() == 2 && stopped.registers.at("rsp") == 1016);
+    CHECK(stopped.function == base+6 && w.visited() == 1);
+    const Bytes recursive{0xe8,0xfb,0xff,0xff,0xff,0xc3};
+    std::copy(recursive.begin(),recursive.end(),file.begin()+0x200);
+    w = Workspace::open(file,"recursive");
+    CHECK(w.simulate({{"rsp",1024}}, {}, 256, true).stop == "call depth limit");
+    auto narrow = examplePe(Architecture::x86);
+    const Bytes clean{0x6a,7,0xe8,1,0,0,0,0xc3,0x8b,0x44,0x24,4,0xc2,4,0};
+    std::copy(clean.begin(),clean.end(),narrow.begin()+0x200);
+    w = Workspace::open(narrow,"callee cleanup");
+    run = w.simulate({{"esp",1024}}, {}, 256, true);
+    CHECK(run.stop == "return" && run.registers.at("eax") == 7 && run.registers.at("esp") == 1024);
+    const Bytes edit{0xe8,1,0,0,0,0xc3,0xb8,4,0,0,0,0xc3};
+    std::copy(edit.begin(),edit.end(),file.begin()+0x200);
+    w = Workspace::open(file, "edit");
+    const auto callee = w.location().function+6;
+    w.navigate(callee);
+    w.page().session.edit(0,ConstantEdit{callee,0,4,9});
+    CHECK(w.back());
+    CHECK(w.simulate({{"rsp",1024}}, {}, 256, true).registers.at("rax") == 9);
 }
 } // namespace
 

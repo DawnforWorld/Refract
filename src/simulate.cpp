@@ -1,13 +1,28 @@
 #include <refract/simulate.hpp>
+#include <refract/workspace.hpp>
+#include "decode.hpp"
 #include "flags.hpp"
 
 #include <format>
+#include <functional>
 #include <stdexcept>
 
 namespace refract {
 namespace {
 using Op = Operation;
 struct Halt { std::string reason; };
+using Resolver = std::function<const Function*(Address)>;
+
+struct Cursor {
+    const Function* function;
+    Address block;
+    std::size_t offset;
+};
+
+struct Continuation {
+    Cursor cursor;
+    Address top, expected;
+};
 
 class Machine {
     const Function& f;
@@ -16,6 +31,7 @@ class Machine {
     Simulation out;
     SimStep step{};
     std::optional<detail::Flags> flags;
+    std::vector<Continuation> calls;
 
     Address reg(const std::string& name, unsigned width)
     {
@@ -77,6 +93,53 @@ class Machine {
         for (unsigned i = 0; i < width / 8; ++i)
             out.memory[at + i] = static_cast<std::uint8_t>(value >> (8 * i));
         step.writes.push_back({{}, at, width, truncateTo(value, width)});
+    }
+
+    void enter(Cursor& pos, const Instruction& inst, const Resolver& resolve)
+    {
+        if (inst.args.size() != 1 || !inst.args[0].name.empty() || inst.bytes.size() != 5
+            || inst.bytes[0] != 0xe8 || inst.width != bits)
+            throw Halt{"indirect or unsupported call"};
+        if (calls.size() == 32)
+            throw Halt{"call depth limit"};
+        const Address ret = truncateTo(inst.address + inst.bytes.size(), bits);
+        const auto& items = pos.function->blocks.at(pos.block);
+        Cursor next = pos;
+        if (pos.offset + 1 < items.size()) {
+            if (items[++next.offset].address != ret)
+                throw Halt{"unknown continuation"};
+        } else {
+            if (inst.exits.empty() || inst.exits.front().target != ret)
+                throw Halt{"unknown continuation"};
+            next = {pos.function, ret, 0};
+        }
+        const auto* callee = resolve(inst.args[0].value);
+        if (!callee)
+            throw Halt{"unavailable callee"};
+        const auto top = truncateTo(reg(sp, bits) - bits / 8, bits);
+        store(top, bits, ret);
+        put(sp, bits, top);
+        calls.push_back({next, top, ret});
+        step.next = callee->entry;
+        pos = {callee, callee->entry, 0};
+    }
+
+    void resume(Cursor& pos, const Instruction& inst)
+    {
+        const auto& caller = calls.back();
+        const auto top = reg(sp, bits);
+        if (top != caller.top || load(top, bits) != caller.expected)
+            throw Halt{"return address mismatch"};
+        unsigned cleanup = 0;
+        if (inst.bytes.front() == 0xc2) {
+            if (inst.bytes.size() != 3)
+                throw Halt{"unsupported return"};
+            cleanup = inst.bytes[1] | (unsigned(inst.bytes[2]) << 8);
+        }
+        put(sp, bits, top + bits / 8 + cleanup);
+        pos = caller.cursor;
+        step.next = caller.expected;
+        calls.pop_back();
     }
 
     void execute(const Instruction& inst)
@@ -175,7 +238,7 @@ public:
           sp(bits == 64 ? "rsp" : "esp"), bp(bits == 64 ? "rbp" : "ebp") {}
 
     Simulation run(const std::map<std::string, Address>& registers,
-                   std::map<Address, std::uint8_t> memory, unsigned limit)
+                   std::map<Address, std::uint8_t> memory, unsigned limit, const Resolver& resolve = {})
     {
         if (!limit || limit > 65536 || memory.size() > 1048576)
             throw std::invalid_argument("Simulation bounds exceeded");
@@ -190,30 +253,41 @@ public:
             throw std::invalid_argument("Address exceeds 32 bits");
         out.registers = registers;
         out.memory = std::move(memory);
-        Address block = f.entry;
-        std::size_t offset = 0;
-        out.pc = block;
+        Cursor pos{&f, f.entry, 0};
+        out.function = out.pc = f.entry;
         out.stop = "step limit";
         while (out.steps.size() < limit) {
-            const auto& items = f.blocks.at(block);
-            const auto& inst = items.at(offset);
+            const auto& items = pos.function->blocks.at(pos.block);
+            const auto& inst = items.at(pos.offset);
             step = {inst.address};
+            step.function = pos.function->entry;
+            step.depth = static_cast<unsigned>(calls.size());
+            auto [line, inserted] = out.listing.try_emplace({step.function, inst.address});
+            if (inserted)
+                line->second = render(inst, f.arch);
             try {
                 if (inst.bytes.empty())
                     throw Halt{"native IR required"};
-                execute(inst);
+                if (inst.op == Op::call && resolve) {
+                    enter(pos, inst, resolve);
+                } else {
+                    execute(inst);
+                    if (inst.op == Op::ret) {
+                        if (!calls.empty())
+                            resume(pos, inst);
+                    } else if (pos.offset + 1 < items.size()) {
+                        step.next = items[++pos.offset].address;
+                    } else {
+                        if (inst.op != Op::branch)
+                            step.next = inst.exits.front().target;
+                        pos.offset = 0;
+                        if (step.next)
+                            pos.block = *step.next;
+                    }
+                }
             } catch (const Halt& halt) {
                 out.stop = halt.reason;
                 break;
-            }
-            if (offset + 1 < items.size())
-                step.next = items[++offset].address;
-            else if (inst.op != Op::ret) {
-                if (inst.op != Op::branch)
-                    step.next = inst.exits.front().target;
-                offset = 0;
-                if (step.next)
-                    block = *step.next;
             }
             out.steps.push_back(std::move(step));
             if (!out.steps.back().next) {
@@ -221,6 +295,7 @@ public:
                 break;
             }
             out.pc = *out.steps.back().next;
+            out.function = pos.function->entry;
         }
         return std::move(out);
     }
@@ -232,5 +307,36 @@ Simulation simulate(const Function& function, std::map<std::string, Address> reg
 {
     validate(function);
     return Machine(function).run(registers, std::move(memory), limit);
+}
+
+Simulation Workspace::simulate(std::map<std::string, Address> registers,
+                               std::map<Address, std::uint8_t> memory,
+                               unsigned limit, bool followCalls) const
+{
+    const auto& root = *active_.session.current().function;
+    if (!module_ || !followCalls)
+        return refract::simulate(root, std::move(registers), std::move(memory), limit);
+    std::map<Address, Function> decoded;
+    const auto resolve = [&](Address entry) -> const Function* {
+        if (entry == root.entry)
+            return &root;
+        if (const auto it = others_.find(entry); it != others_.end())
+            return it->second.session.current().function.get();
+        if (const auto it = decoded.find(entry); it != decoded.end())
+            return &it->second;
+        if (!module_->image().isCode(entry))
+            return nullptr;
+        if (decoded.size() >= 32)
+            throw Halt{"function limit"};
+        const auto& symbols = module_->functions();
+        const auto end = symbols.contains(entry) ? symbols.at(entry).end : std::optional<Address>{};
+        try {
+            auto fn = decodeFunction(module_->bytes(), module_->image(), entry, end, nullptr);
+            return &decoded.emplace(entry, std::move(fn)).first->second;
+        } catch (const std::invalid_argument&) {
+            return nullptr;
+        }
+    };
+    return Machine(root).run(registers, std::move(memory), limit, resolve);
 }
 } // namespace refract
