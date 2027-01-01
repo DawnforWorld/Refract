@@ -95,6 +95,7 @@ public:
     const Snapshot& current() const { return at(cursor_); }
     SnapshotId cursor() const { return cursor_; }
     std::size_t size() const { return history_.size(); }
+    bool running() const { return inPass_; }
     void select(SnapshotId id);
     SnapshotId begin(SnapshotId source, const Profile& plan, bool automatic = false);
     bool step(bool useCache = true);

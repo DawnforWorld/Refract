@@ -1,6 +1,7 @@
 #include "window.hpp"
 #include "graph.hpp"
 #include "replay.hpp"
+#include "browser.hpp"
 
 #include <spdlog/spdlog.h>
 
@@ -15,6 +16,7 @@
 #include <QListWidget>
 #include <QMessageBox>
 #include <QPlainTextEdit>
+#include <QPushButton>
 #include <QSaveFile>
 #include <QScopedValueRollback>
 #include <QTabWidget>
@@ -27,15 +29,14 @@ using namespace refract;
 namespace {
 QString str(const std::string& text) { return QString::fromStdString(text); }
 
-QByteArray readFile(const QString& path)
+QByteArray readFile(const QString& path, qint64 limit = 128 * 1024 * 1024)
 {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly))
         throw std::runtime_error(file.errorString().toStdString());
-    constexpr auto limit = 128 * 1024 * 1024;
     const auto bytes = file.read(limit + 1);
     if (bytes.size() > limit)
-        throw std::invalid_argument("文件超过 128 MiB");
+        throw std::invalid_argument("文件过大");
     if (file.error() != QFileDevice::NoError)
         throw std::runtime_error(file.errorString().toStdString());
     return bytes;
@@ -43,8 +44,8 @@ QByteArray readFile(const QString& path)
 
 void writeFile(const QString& path, const std::string& data)
 {
-    if (data.size() > 128 * 1024 * 1024)
-        throw std::invalid_argument("项目超过 128 MiB，无法保存");
+    if (data.size() > 256 * 1024 * 1024)
+        throw std::invalid_argument("项目超过 256 MiB，无法保存");
     QSaveFile file(path);
     const auto length = static_cast<qint64>(data.size());
     if (!file.open(QIODevice::WriteOnly) || file.write(data.data(), length) != length || !file.commit())
@@ -79,7 +80,8 @@ QString passTitle(const std::string& pass)
 Window::Window(QWidget* parent) : QMainWindow(parent)
 {
     setup();
-    refresh();
+    browser_->attach(nullptr);
+    showPage();
 }
 
 void Window::attempt(const Action& action)
@@ -92,53 +94,84 @@ void Window::attempt(const Action& action)
     }
 }
 
-void Window::replace(Session next)
+void Window::replace(Workspace next)
 {
     QScopedValueRollback guard(refreshing_, true);
-    session_ = std::move(next);
+    workspace_ = std::move(next);
     dirty_ = false;
     projectFile_.clear();
     sourceFile_.clear();
+    browser_->attach(workspace_.module());
+    tabs_->setCurrentIndex(0);
+    showPage();
+    spdlog::info("Opened {} ({} snapshots)", session_.name(), session_.size());
+}
+
+void Window::rememberPage()
+{
+    workspace_.page().draft = draft_;
+    workspace_.page().baseline = static_cast<Id>(std::max(0, compareTo_->currentIndex()));
+}
+
+void Window::showPage()
+{
+    QScopedValueRollback guard(refreshing_, true);
     nodes_.clear();
     history_->clear();
     compareTo_->clear();
+    rows_.clear();
     code_->clear();
-    replay_->setTrace({});
-    tabs_->setCurrentIndex(0);
+    const auto& page = workspace_.page();
+    const auto selected = page.instruction;
+    replay_->setTrace(page.trace.empty() ? Trace{} : parseTrace(page.trace, *session_.at(0).function));
     draft_ = choices_.front();
     profiles_->setCurrentIndex(0);
+    back_->setEnabled(workspace_.canBack());
+    forward_->setEnabled(workspace_.canForward());
+    go_->setEnabled(workspace_.module() != nullptr);
+    workspace_.focus(selected);
     refresh();
-    spdlog::info("Opened {} ({} snapshots)", session_.name(), session_.size());
+    if (page.draft) {
+        draft_ = *page.draft;
+        const auto plan = std::ranges::find(choices_, draft_);
+        profiles_->setPlaceholderText(str(draft_.id) + "  ·  自定义");
+        profiles_->setCurrentIndex(plan == choices_.end() ? -1 : static_cast<int>(plan - choices_.begin()));
+        refreshSteps();
+    }
+    compareTo_->setCurrentIndex(static_cast<int>(page.baseline));
+    compare();
 }
 
 void Window::open(const QString& path, std::optional<std::uint32_t> rva)
 {
-    const auto contents = readFile(path);
     if (path.endsWith(".refract", Qt::CaseInsensitive)) {
-        replace(Session::load(contents.toStdString()));
+        replace(Workspace::load(readFile(path, 256 * 1024 * 1024).toStdString()));
         projectFile_ = path;
         return;
     }
-    const auto bytes = std::span(reinterpret_cast<const std::uint8_t*>(contents.constData()),
-                                 static_cast<std::size_t>(contents.size()));
+    const auto contents = readFile(path);
+    const auto* bytes = reinterpret_cast<const std::uint8_t*>(contents.constData());
     const auto file = QFileInfo(path);
-    replace(Session(decode(bytes, rva), file.fileName().toStdString()));
+    replace(Workspace::open(Bytes(bytes, bytes + contents.size()), file.fileName().toStdString(), rva));
     sourceFile_ = file.absoluteFilePath();
 }
 
 void Window::openTrace(const QString& path)
 {
-    replay_->setTrace(parseTrace(readFile(path).toStdString(), *session_.at(0).function));
+    auto text = readFile(path).toStdString();
+    replay_->setTrace(parseTrace(text, *session_.at(0).function));
+    workspace_.page().trace = std::move(text);
+    markDirty();
     tabs_->setCurrentWidget(replay_);
 }
 
 void Window::loadSample(int index)
 {
     if (!index)
-        replace(Session(integerExample(), "整数表达式"));
+        replace(Workspace(Session(integerExample(), "整数表达式")));
     else
-        replace(Session(decode(examplePe(index == 1 ? Architecture::x86 : Architecture::x64)),
-                        index == 1 ? "PE32 菱形图" : "PE32+ 菱形图"));
+        replace(Workspace::open(examplePe(index == 1 ? Architecture::x86 : Architecture::x64),
+                                index == 1 ? "PE32 菱形图" : "PE32+ 菱形图"));
 }
 
 bool Window::saveProject()
@@ -148,12 +181,21 @@ bool Window::saveProject()
         path = savePath(this, "保存项目", "refract", sourceFile_);
     if (path.isEmpty())
         return false;
-    writeFile(path, session_.save());
+    saveAs(path);
+    return true;
+}
+
+void Window::saveAs(const QString& path)
+{
+    if (!path.endsWith(".refract", Qt::CaseInsensitive)
+        || (!sourceFile_.isEmpty() && QFileInfo(path) == QFileInfo(sourceFile_)))
+        throw std::invalid_argument("保存时请选择独立的 .refract 文件");
+    rememberPage();
+    writeFile(path, workspace_.save());
     dirty_ = false;
     projectFile_ = path;
     setWindowModified(false);
     detail_->setText("已保存  " + path);
-    return true;
 }
 
 bool Window::allowReplace()
@@ -242,6 +284,7 @@ void Window::changeOrder(int delta)
     const auto other = index + delta;
     if (index >= 0 && other >= 0 && other < steps_->count()) {
         std::swap(draft_.steps.at(index), draft_.steps.at(other));
+        markDirty();
         refreshSteps(other);
     }
 }
@@ -259,6 +302,7 @@ void Window::addPass(const std::string& pass)
         id = "step-" + std::to_string(++i);
     } while (std::ranges::any_of(draft_.steps, [&](const Step& step) { return step.id == id; }));
     draft_.steps.push_back({id, pass});
+    markDirty();
     refreshSteps(static_cast<int>(draft_.steps.size()) - 1);
 }
 
@@ -329,6 +373,8 @@ void Window::refresh()
     summary_->setText(QString("%1    /    %2    ·    %3 / %4 块可达    ·    #%5")
         .arg(f.arch == Architecture::x64 ? "x64" : "x86", str(hex(f.entry)))
         .arg(snap.analysis->reachable.size()).arg(f.blocks.size()).arg(session_.cursor()));
+    summary_->setProperty("details", summary_->text());
+    summary_->setToolTip({});
     refreshCode();
     refreshSsa();
     compare();

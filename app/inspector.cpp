@@ -1,5 +1,6 @@
 #include "window.hpp"
 #include "graph.hpp"
+#include "browser.hpp"
 
 #include <QComboBox>
 #include <QLabel>
@@ -63,7 +64,7 @@ void Window::refreshCode()
 {
     const auto& snap = session_.current();
     const auto& f = *snap.function;
-    const auto prior = code_->currentItem() ? selected().address : f.entry;
+    const auto prior = workspace_.location().instruction;
     rows_.clear();
     code_->clear();
     graph_->display(f, *snap.analysis);
@@ -89,7 +90,9 @@ void Window::refreshCode()
             rows_[inst.address] = item;
         }
     }
+    updateSymbols();
     code_->setCurrentItem(rows_.at(prior));
+    code_->scrollToItem(code_->currentItem());
     inspect();
 }
 
@@ -108,6 +111,8 @@ void Window::inspect()
     const auto id = code_->currentItem()->data(0, Qt::UserRole).toULongLong();
     graph_->highlight(id);
     const auto& inst = selected();
+    workspace_.focus(inst.address);
+    browser_->showReferences(inst.address, workspace_.location().function, false);
     location_->setText(str(hex(inst.address)));
     operands_->clear();
     for (std::size_t i = 0; i < inst.args.size(); ++i) {

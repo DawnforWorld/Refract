@@ -49,6 +49,8 @@ py::list definitions(const Analysis& analysis)
 }
 } // namespace
 
+void bindWorkspace(py::module_&);
+
 PYBIND11_MODULE(refract, m)
 {
     m.doc() = "Refract function snapshots, data flow and analysis profiles";
@@ -158,4 +160,5 @@ PYBIND11_MODULE(refract, m)
             return t.find({tid, seq});
         });
     m.def("parse_trace", &parseTrace);
+    bindWorkspace(m);
 }

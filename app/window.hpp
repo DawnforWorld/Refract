@@ -1,6 +1,6 @@
 #pragma once
 
-#include <refract/session.hpp>
+#include <refract/workspace.hpp>
 
 #include <QMainWindow>
 
@@ -18,12 +18,15 @@ class QTreeWidget;
 class QTreeWidgetItem;
 class GraphView;
 class Replay;
+class ModuleBrowser;
 
 class Window final : public QMainWindow {
 public:
     explicit Window(QWidget* parent = nullptr);
     void open(const QString& path, std::optional<std::uint32_t> rva = {});
     void openTrace(const QString& path);
+    void saveAs(const QString& path);
+    void navigate(refract::Address address, std::optional<refract::Address> function = {});
     const refract::Session& session() const { return session_; }
 
 protected:
@@ -37,7 +40,19 @@ private:
     void setup();
     void attempt(const Action& action);
     QPushButton* button(const QString& title, const char* name, Action action);
-    void replace(refract::Session next);
+    void replace(refract::Workspace next);
+    void showPage();
+    void rememberPage();
+    void jumpDialog();
+    void moveHistory(bool forward);
+    void follow();
+    void annotate(Address address, bool comment);
+    void updateSymbols();
+    void setupNavigation();
+    void showReferences(Address target);
+    void toggleBookmark();
+    void findInstruction();
+    void markDirty();
     void loadSample(int index);
     bool allowReplace();
     bool saveProject();
@@ -58,7 +73,8 @@ private:
     void refreshSsa();
     const refract::Instruction& selected() const;
 
-    refract::Session session_{refract::integerExample(), "整数表达式"};
+    refract::Workspace workspace_{refract::Session(refract::integerExample(), "整数表达式")};
+    refract::Session& session_ = workspace_.page().session;
     std::vector<refract::Profile> choices_ = refract::examples();
     refract::Profile draft_ = choices_.front();
     std::vector<QTreeWidgetItem*> nodes_;
@@ -67,6 +83,12 @@ private:
     bool refreshing_ = false;
     QString sourceFile_;
     QString projectFile_;
+    QString lastSearch_;
+    ModuleBrowser* browser_{};
+    QPushButton* back_{};
+    QPushButton* forward_{};
+    QPushButton* go_{};
+    std::map<Address, refract::Reference> refs_;
 
     QComboBox* profiles_{};
     QCheckBox* autoRun_{};

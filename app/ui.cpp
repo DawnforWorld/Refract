@@ -1,6 +1,7 @@
 #include "window.hpp"
 #include "graph.hpp"
 #include "replay.hpp"
+#include "browser.hpp"
 #include <refract/experiments.hpp>
 
 #include <QCheckBox>
@@ -98,20 +99,17 @@ void Window::setup()
         ++index;
     }
     tools->addWidget(sample);
-    tools->addWidget(button("指定 RVA", "rva", [this] {
-        if (sourceFile_.isEmpty())
-            throw std::invalid_argument("请先打开 PE 文件");
-        bool ok = false;
-        const auto text = QInputDialog::getText(this, "选择函数入口", "RVA（十六进制）",
-                                                QLineEdit::Normal, "0x1000", &ok);
-        if (!ok)
-            return;
-        const auto rva = text.toUInt(&ok, 16);
-        if (!ok)
-            throw std::invalid_argument("无效的 RVA");
-        if (allowReplace())
-            open(sourceFile_, rva);
-    }));
+    back_ = button("←", "back", [this] { moveHistory(false); });
+    forward_ = button("→", "forward", [this] { moveHistory(true); });
+    go_ = button("跳转", "rva", [this] { jumpDialog(); });
+    back_->setShortcut(QKeySequence("Alt+Left"));
+    forward_->setShortcut(QKeySequence("Alt+Right"));
+    go_->setShortcut(QKeySequence("Ctrl+G"));
+    back_->setToolTip("返回上一处 · Alt + ←");
+    forward_->setToolTip("前进 · Alt + →");
+    go_->setToolTip("跳转到 VA、RVA 或文件偏移 · Ctrl + G");
+    for (auto* b : {back_, forward_, go_})
+        tools->addWidget(b);
     tools->addStretch();
     tools->addWidget(caption("方案"));
     profiles_ = new QComboBox;
@@ -138,9 +136,11 @@ void Window::setup()
     layout->addWidget(body, 1);
     auto* navigator = new QWidget;
     navigator->setMinimumWidth(240);
-    navigator->setMaximumWidth(315);
+    navigator->setMaximumWidth(450);
     body->addWidget(navigator);
     auto* side = pane(navigator);
+    browser_ = new ModuleBrowser;
+    side->addWidget(browser_, 5);
     auto* planBar = new QHBoxLayout;
     planBar->addWidget(caption("流程步骤"), 1);
     planBar->addWidget(button("导入", "import", [this] { importPlan(); }));
@@ -151,8 +151,10 @@ void Window::setup()
     steps_->setToolTip("勾选启用步骤 · 可重复插入同一 Pass");
     side->addWidget(steps_, 2);
     connect(steps_, &QListWidget::itemChanged, this, [this](QListWidgetItem* item) {
-        if (!refreshing_)
+        if (!refreshing_) {
             draft_.steps.at(steps_->row(item)).enabled = item->checkState() == Qt::Checked;
+            markDirty();
+        }
     });
     auto* change = new QHBoxLayout;
     change->addWidget(button("↑", "up", [this] { changeOrder(-1); }));
@@ -170,6 +172,7 @@ void Window::setup()
         const auto i = steps_->currentRow();
         if (i >= 0) {
             draft_.steps.erase(draft_.steps.begin() + i);
+            markDirty();
             refreshSteps(i - 1);
         }
     }));
@@ -212,10 +215,13 @@ void Window::setup()
     summary_ = caption({});
     summary_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     instructions->addWidget(summary_);
-    code_ = table({"地址", "原始字节", "汇编 / 输入", "低层 IR · u32"}, "code");
+    code_ = table({"地址", "原始字节", "汇编 / 输入", "低层 IR · u32", "符号 / 注释"}, "code");
+    code_->header()->setStretchLastSection(false);
     code_->setColumnWidth(0, 108);
     code_->setColumnWidth(1, 123);
     code_->setColumnWidth(2, 150);
+    code_->setColumnWidth(4, 185);
+    code_->header()->moveSection(4, 3);
     code_->header()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
     instructions->addWidget(code_, 1);
     connect(code_, &QTreeWidget::currentItemChanged, this, [this] {
@@ -274,6 +280,7 @@ void Window::setup()
     differences_->header()->setSectionResizeMode(1, QHeaderView::Stretch);
     differences_->header()->setSectionResizeMode(2, QHeaderView::Stretch);
     tabs_->addTab(differences_, "版本对比");
+    browser_->setupTabs(tabs_);
     report_ = new QPlainTextEdit;
     report_->setReadOnly(true);
     report_->setObjectName("report");
@@ -306,7 +313,10 @@ void Window::setup()
                 openTrace(path);
         });
     };
-    replay_->locate = [this](Address id) { code_->setCurrentItem(rows_.at(id)); };
+    replay_->locate = [this](Address id) {
+        if (!refreshing_ && rows_.contains(id))
+            code_->setCurrentItem(rows_.at(id));
+    };
     connect(definitions_, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem* item) {
         const auto id = item->data(0, Qt::UserRole).toULongLong();
         if (rows_.contains(id))
@@ -325,6 +335,7 @@ void Window::setup()
     detail_->setTextFormat(Qt::PlainText);
     detail_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     statusBar()->addWidget(detail_, 1);
+    setupNavigation();
     setStyleSheet(R"(
         QMainWindow, QWidget { background: #111721; color: #dde6f5; font: 13px 'Microsoft YaHei UI'; }
         QLabel#brand { color: #69e3cf; font: bold 19px 'Segoe UI'; padding: 0 14px 0 3px; }
@@ -337,14 +348,14 @@ void Window::setup()
         QPushButton#run:hover { background: #94efdc; }
         QPushButton:disabled, QLineEdit:disabled, QComboBox:disabled { color: #8593aa; background: #192232; }
         QPushButton::menu-indicator { width: 0px; }
-        QTreeWidget, QListWidget, QPlainTextEdit, QGraphicsView { border: 1px solid #2b394e;
+        QTreeWidget, QListWidget, QTableView, QPlainTextEdit, QGraphicsView { border: 1px solid #2b394e;
             background: #151e2c; alternate-background-color: #182332; }
         QTreeWidget#code, QTreeWidget#differences, QPlainTextEdit { font: 14px 'Consolas'; }
         QHeaderView::section { background: #202d41; border: none; color: #9db2cf;
             padding: 6px 9px; font: 12px 'Microsoft YaHei UI'; }
         QTreeWidget::item, QListWidget::item { padding: 5px 7px; }
         QListWidget::item { padding: 8px 6px; }
-        QTreeWidget::item:selected, QListWidget::item:selected, QMenu::item:selected {
+        QTreeWidget::item:selected, QListWidget::item:selected, QTableView::item:selected, QMenu::item:selected {
             background: #25465d; color: #f2f8ff; }
         QSplitter::handle { background: #111721; width: 9px; height: 9px; }
         QSplitter::handle:hover { background: #30495c; }

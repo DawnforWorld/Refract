@@ -7,9 +7,12 @@
 #include <QFile>
 #include <QGraphicsItem>
 #include <QGraphicsView>
+#include <QInputDialog>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPushButton>
+#include <QTableView>
+#include <QTimer>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTreeWidget>
@@ -139,6 +142,67 @@ void desktop()
     click("nextEvent");
     CHECK(events->currentItem() == events->topLevelItem(5));
     CHECK(code->currentItem()->text(0) == "0x401010");
+    const auto stored = dir.filePath("完整工作区.refract");
+    window.saveAs(stored);
+    window.open(stored);
+    CHECK(events->topLevelItemCount() == 11);
+    CHECK(code->currentItem()->text(0) == "0x401010");
+
+    const auto dll = QApplication::applicationDirPath() + "/module_fixture.dll";
+    window.open(dll);
+    QApplication::processEvents();
+    auto* symbols = window.findChild<QTableView*>("symbols");
+    auto* search = window.findChild<QLineEdit*>("symbolSearch");
+    auto* references = window.findChild<QTreeWidget*>("references");
+    CHECK(window.findChild<QTreeWidget*>("fields")->topLevelItemCount() > 12);
+    search->setText("check_result");
+    CHECK(symbols->model()->rowCount() == 1);
+    QTest::keyClick(search, Qt::Key_Return);
+    const auto caller = session.current().function->entry;
+    const auto calls = code->findItems("local_helper", Qt::MatchContains, 4);
+    CHECK(calls.size() == 1);
+    code->setCurrentItem(calls.front());
+    const auto callSite = code->currentItem()->text(0);
+    const auto action = [&](const QString& title) {
+        for (auto* a : code->actions())
+            if (a->text().contains(title)) {
+                a->trigger();
+                return;
+            }
+        CHECK(false);
+    };
+    action("书签");
+    CHECK(code->currentItem()->text(4).contains("★"));
+    action("跟随");
+    const auto callee = session.current().function->entry;
+    CHECK(callee != caller);
+    CHECK(!references->findItems("check_result", Qt::MatchContains, 2).isEmpty());
+    QTimer::singleShot(0, [] {
+        auto* dialog = qobject_cast<QInputDialog*>(QApplication::activeModalWidget());
+        if (dialog) {
+            dialog->setTextValue("本地辅助函数");
+            dialog->accept();
+        }
+    });
+    action("重命名");
+    click("step");
+    const auto stepId = session.cursor();
+    click("back");
+    CHECK(session.current().function->entry == caller && code->currentItem()->text(0) == callSite);
+    CHECK(code->currentItem()->text(4).contains("本地辅助函数"));
+    click("forward");
+    CHECK(session.current().function->entry == callee && session.cursor() == stepId);
+    click("back");
+    window.saveAs(stored);
+    window.open(stored);
+    CHECK(code->currentItem()->text(0) == callSite && code->currentItem()->text(4).contains("★"));
+    action("跟随");
+    CHECK(session.current().function->entry == callee && session.cursor() == stepId);
+    if (qEnvironmentVariableIsSet("REFRACT_SCREENSHOT")) {
+        action("查看交叉引用");
+        QApplication::processEvents();
+        CHECK(window.grab().save(qEnvironmentVariable("REFRACT_SCREENSHOT") + ".module.png"));
+    }
 }
 } // namespace
 

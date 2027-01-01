@@ -4,11 +4,41 @@ import sys
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, sys.argv.pop(1))
+binary_dir = Path(sys.argv.pop(1))
+sys.path.insert(0, str(binary_dir))
 import refract as rf
 
 
 class SdkTests(unittest.TestCase):
+    def test_workspace(self):
+        image = (binary_dir / "module_fixture.dll").read_bytes()
+        w = rf.Workspace.open(image, "module_fixture.dll")
+        m = w.module
+        status = m.scan(1000)
+        self.assertFalse(status.limited)
+        names = {s.name: va for va, s in m.functions.items()}
+        caller, callee = names["check_result"], names["local_helper"]
+        w.navigate(caller)
+        call = next(ref for ref in m.incoming(callee) if ref.function == caller)
+        w.focus(call.source)
+        self.assertEqual(call.kind, "call")
+        m.rename(callee, "辅助函数")
+        m.bookmark(call.source, True)
+        m.comment(call.source, "test")
+        w.navigate(callee)
+        w.session.begin(0, rf.examples()[0])
+        w.session.finish()
+        self.assertTrue(w.back())
+        self.assertEqual(w.location, (caller, call.source))
+        restored = rf.Workspace.load(w.save())
+        self.assertEqual(restored.location, w.location)
+        self.assertEqual(restored.module.name(callee), "辅助函数")
+        restored.navigate(callee)
+        self.assertEqual(restored.session.cursor, 4)
+        self.assertTrue(restored.module.image.is_code(caller))
+        self.assertIn(call.source, restored.module.bookmarks)
+        self.assertEqual(restored.module.comments[call.source], "test")
+
     def test_trace(self):
         path = Path(__file__).parent / "data" / "diamond.trace.json"
         f = rf.decode(rf.example_pe(rf.Architecture.x86))
