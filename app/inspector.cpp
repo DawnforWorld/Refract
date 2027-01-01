@@ -127,6 +127,8 @@ void Window::refreshCode()
     refreshFields();
     updateSymbols();
     refreshStack();
+    if (simulated_.lock() != snap.function || simulationVersion_ != session_.cursor())
+        resetSimulation();
     code_->setCurrentItem(rows_.at(prior));
     code_->scrollToItem(code_->currentItem());
     inspect();

@@ -339,8 +339,10 @@ void Window::setup()
     tabs_->addTab(differences_, "版本对比");
     browser_->setupTabs(tabs_);
     setupStack();
+    setupSimulation();
     connect(tabs_, &QTabWidget::currentChanged, this, [this, workspace, sized = false]() mutable {
-        if (sized || tabs_->currentWidget() != stackPage_ || workspace->height() < 400)
+        if (sized || (tabs_->currentWidget() != stackPage_ && tabs_->currentWidget() != simulationPage_)
+            || workspace->height() < 400)
             return;
         const auto sizes = workspace->sizes();
         const int height = sizes[0] + sizes[1];

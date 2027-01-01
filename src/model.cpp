@@ -39,6 +39,7 @@ std::optional<std::uint64_t> evaluateScalar(Operation op, unsigned bits, std::ui
     }
     case Operation::bitNot: return ~a & mask;
     case Operation::add: return (a + b) & mask;
+    case Operation::multiply: return (a * b) & mask;
     case Operation::sub: return (a - b) & mask;
     case Operation::bitAnd: return a & b;
     case Operation::bitOr: return (a | b) & mask;
@@ -121,6 +122,7 @@ std::string symbol(Operation op)
 {
     switch (op) {
     case Operation::add: return " + ";
+    case Operation::multiply: return " * ";
     case Operation::sub: return " - ";
     case Operation::bitAnd: return " & ";
     case Operation::bitOr: return " | ";
@@ -236,7 +238,7 @@ void validate(const Function& function)
         for (const auto& inst : block) {
             require(ids.insert(inst.address).second && ids.size() <= 4096, "Invalid instruction ID/count");
             require(inst.bytes.size() <= 15, "Invalid instruction size");
-            require(inst.op >= Operation::unknown && inst.op <= Operation::sar, "Invalid opcode");
+            require(inst.op >= Operation::unknown && inst.op <= Operation::multiply, "Invalid opcode");
             const bool conditional = inst.condition != Condition::none;
             require(!conditional || (inst.condition >= Condition::jo && inst.condition <= Condition::jg
                     && inst.op == Operation::branch && inst.readsFlags), "Invalid condition");
@@ -267,6 +269,7 @@ void validate(const Function& function)
             require(flexible || compare || (binary && !shift) || inst.memory.has_value() == memory,
                     "Invalid memory operand");
             require(!inst.memoryRhs || (inst.memory && (compare || binary)), "Invalid memory side");
+            require(inst.op != Operation::multiply || !inst.memory || inst.memoryRhs, "Invalid multiply target");
             if (inst.memory) {
                 const auto& m = *inst.memory;
                 require(m.addressBits == 16 || m.addressBits == 32 || m.addressBits == 64, "Invalid address width");

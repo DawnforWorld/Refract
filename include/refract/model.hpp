@@ -20,7 +20,7 @@ enum class Condition { none, jo, jno, jb, jae, je, jne, jbe, ja, js, jns, jp, jn
 enum class Operation {
     unknown, assign, add, sub, bitAnd, bitOr, bitXor, branch, ret, nop, loop,
     load, store, lea, push, pop, call, compare, test, zeroExtend, signExtend,
-    pushFlags, popFlags, leave, bitNot, shl, shr, sar
+    pushFlags, popFlags, leave, bitNot, shl, shr, sar, multiply
 };
 
 // An empty name denotes a literal. A register read always refers to the pre-state.

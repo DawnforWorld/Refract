@@ -1,4 +1,5 @@
 #include <refract/session.hpp>
+#include "flags.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -183,32 +184,7 @@ std::string globalConstants(Function& function)
                        replaced, inputs.size(), visits);
 }
 
-struct Flags {
-    bool carry, zero, sign, overflow, parity;
-
-    bool evaluate(Condition condition) const
-    {
-        switch (condition) {
-        case Condition::jo: return overflow;
-        case Condition::jno: return !overflow;
-        case Condition::jb: return carry;
-        case Condition::jae: return !carry;
-        case Condition::je: return zero;
-        case Condition::jne: return !zero;
-        case Condition::jbe: return carry || zero;
-        case Condition::ja: return !carry && !zero;
-        case Condition::js: return sign;
-        case Condition::jns: return !sign;
-        case Condition::jp: return parity;
-        case Condition::jnp: return !parity;
-        case Condition::jl: return sign != overflow;
-        case Condition::jge: return sign == overflow;
-        case Condition::jle: return zero || sign != overflow;
-        case Condition::jg: return !zero && sign == overflow;
-        default: throw std::logic_error("Unknown condition");
-        }
-    }
-};
+using detail::Flags;
 
 std::optional<Flags> compareFlags(const Instruction& inst)
 {
@@ -222,11 +198,7 @@ std::optional<Flags> compareFlags(const Instruction& inst)
             return Flags{false, true, false, false, true};
         return {};
     }
-    const auto a = left.value, b = right.value;
-    const auto sign = Address{1} << (inst.width - 1);
-    const auto result = truncateTo(cmp ? a - b : a & b, inst.width);
-    return Flags{cmp && a < b, result == 0, (sign & result) != 0,
-                 cmp && ((a ^ b) & (a ^ result) & sign) != 0, std::popcount(result & 255) % 2 == 0};
+    return detail::arithmeticFlags(inst.op, inst.width, left.value, right.value);
 }
 
 std::string branches(Function& function)

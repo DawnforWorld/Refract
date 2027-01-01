@@ -20,12 +20,12 @@ endif()
 
 add_library(refract_core STATIC src/pe.cpp src/decode.cpp src/module.cpp src/model.cpp
     src/passes.cpp src/session.cpp src/storage.cpp src/ssa.cpp src/trace.cpp src/experiments.cpp
-    src/workspace.cpp src/stack.cpp src/signatures.cpp src/layout.cpp)
+    src/workspace.cpp src/stack.cpp src/simulate.cpp src/signatures.cpp src/layout.cpp)
 target_include_directories(refract_core PUBLIC include)
 target_link_libraries(refract_core PRIVATE capstone::capstone Boost::graph nlohmann_json::nlohmann_json)
 
 add_library(refract_ui STATIC app/ui.cpp app/graph.cpp app/window.cpp app/inspector.cpp app/replay.cpp
-    app/browser.cpp app/navigation.cpp app/studio.cpp app/menus.cpp app/stack.cpp)
+    app/browser.cpp app/navigation.cpp app/studio.cpp app/menus.cpp app/stack.cpp app/simulation.cpp)
 target_include_directories(refract_ui PUBLIC app)
 target_link_libraries(refract_ui PUBLIC refract_core Qt6::Widgets PRIVATE spdlog::spdlog)
 add_executable(Refract WIN32 app/main.cpp)
@@ -86,6 +86,7 @@ if(BUILD_TESTING)
     add_dependencies(modules module_fixture)
     refract_test(workspace tests/workspace.cpp refract_core)
     refract_test(stack tests/stack.cpp refract_core)
+    refract_test(simulation tests/simulate.cpp refract_core)
     set_tests_properties(modules PROPERTIES WORKING_DIRECTORY "$<TARGET_FILE_DIR:module_fixture>")
     refract_test(workflows tests/workflows.cpp refract_core)
     refract_test(ssa tests/ssa.cpp refract_core)

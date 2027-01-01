@@ -254,6 +254,31 @@ private:
         case X86_INS_TEST: op = Operation::test; break;
         case X86_INS_ADD: op = Operation::add; break;
         case X86_INS_SUB: op = Operation::sub; break;
+        case X86_INS_IMUL:
+            if (x.op_count < 2 || !general(x.operands[0]))
+                return;
+            op = Operation::multiply;
+            if (x.op_count == 3) {
+                const auto& dst = x.operands[0];
+                const auto& src = x.operands[1];
+                const auto& factor = x.operands[2];
+                if (dst.size != src.size || factor.type != X86_OP_IMM
+                    || (!general(src) && src.type != X86_OP_MEM))
+                    return;
+                inst.op = op;
+                inst.width = dst.size * 8u;
+                inst.destination = reg(dst.reg);
+                inst.writesFlags = true;
+                if (src.type == X86_OP_MEM) {
+                    inst.memory = memory(x, src);
+                    inst.memoryRhs = true;
+                } else {
+                    inst.args.push_back(scalar(src, inst.width));
+                }
+                inst.args.push_back(scalar(factor, inst.width));
+                return;
+            }
+            break;
         case X86_INS_AND: op = Operation::bitAnd; break;
         case X86_INS_OR: op = Operation::bitOr; break;
         case X86_INS_XOR: op = Operation::bitXor; break;

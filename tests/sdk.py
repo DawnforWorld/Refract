@@ -11,6 +11,20 @@ import refract as rf
 
 
 class SdkTests(unittest.TestCase):
+    def test_simulate(self):
+        w = rf.Workspace.open((binary_dir / "module_fixture.dll").read_bytes())
+        caller = next(a for a, s in w.module.functions.items() if s.name == "shipping_cost")
+        w.navigate(caller)
+        target = next(ref.target for ref in w.module.outgoing(caller) if ref.kind == "call")
+        w.navigate(target)
+        f = w.session.current.function
+        for a, b in [(0, 0), (7, 4), (0xffffffff, 20)]:
+            run = rf.simulate(f, {"rcx": a, "rdx": b, "rsp": 1024, "rdi": 0})
+            self.assertEqual(run.stop, "return")
+            self.assertEqual(run.registers["rax"], (13 * a + 7 * b + 100) & 0xffffffff)
+            self.assertIsNone(run.steps[-1].next)
+        self.assertEqual(rf.simulate(f, {"rcx": 7, "rdx": 4, "rsp": 1024}, limit=1).stop, "step limit")
+
     def test_stack_observations(self):
         data = bytearray(rf.example_pe(rf.Architecture.x86))
         data[0x200:0x203] = b"\x53\x58\xc3"

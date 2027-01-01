@@ -57,6 +57,9 @@ private:
     void setupStack();
     void refreshStack();
     void selectStack();
+    void setupSimulation();
+    void runSimulation();
+    void resetSimulation();
     void setupSignatures();
     void addSignature();
     void updateSignatures();
@@ -128,6 +131,12 @@ private:
     QCheckBox* windowsAbi_{};
     QLabel* stackInfo_{};
     std::multimap<refract::Location, QTreeWidgetItem*> stackRows_;
+    QWidget* simulationPage_{};
+    QTreeWidget* simulationSteps_{};
+    QLineEdit* simulationInput_{};
+    QLabel* simulationInfo_{};
+    std::weak_ptr<const refract::Function> simulated_;
+    Id simulationVersion_{};
     QWidget* signaturePage_{};
     QLabel* signatureInfo_{};
     QTreeWidget* candidates_{};

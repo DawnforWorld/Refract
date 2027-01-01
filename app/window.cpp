@@ -107,6 +107,7 @@ void Window::replace(Workspace next)
 {
     QScopedValueRollback guard(refreshing_, true);
     workspace_ = std::move(next);
+    simulationInput_->clear();
     dirty_ = false;
     projectFile_.clear();
     sourceFile_.clear();
@@ -134,6 +135,7 @@ void Window::showPage()
     tabs_->setTabVisible(tabs_->indexOf(signaturePage_), workspace_.module() != nullptr);
     tabs_->setTabVisible(tabs_->indexOf(layoutPage_), workspace_.module() != nullptr);
     tabs_->setTabVisible(tabs_->indexOf(stackPage_), workspace_.module() != nullptr);
+    tabs_->setTabVisible(tabs_->indexOf(simulationPage_), workspace_.module() != nullptr);
     const auto selected = page.instruction;
     replay_->setTrace(page.trace.empty() ? Trace{} : parseTrace(page.trace, *session_.at(0).function));
     const int defaultPlan = workspace_.module() ? 2 : 0;

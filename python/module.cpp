@@ -3,6 +3,7 @@
 
 #include <refract/session.hpp>
 #include <refract/trace.hpp>
+#include <refract/simulate.hpp>
 
 namespace py = pybind11;
 using namespace pybind11::literals;
@@ -98,7 +99,8 @@ PYBIND11_MODULE(refract, m)
         .value("zero_extend", Operation::zeroExtend).value("sign_extend", Operation::signExtend)
         .value("push_flags", Operation::pushFlags).value("pop_flags", Operation::popFlags)
         .value("leave", Operation::leave).value("bit_not", Operation::bitNot)
-        .value("shl", Operation::shl).value("shr", Operation::shr).value("sar", Operation::sar);
+        .value("shl", Operation::shl).value("shr", Operation::shr).value("sar", Operation::sar)
+        .value("multiply", Operation::multiply);
     py::class_<Instruction>(m, "Instruction")
         .def_readonly("op", &Instruction::op)
         .def_readonly("condition", &Instruction::condition)
@@ -208,5 +210,18 @@ PYBIND11_MODULE(refract, m)
             return t.find({tid, seq});
         });
     m.def("parse_trace", &parseTrace);
+    py::class_<SimAccess>(m, "SimAccess")
+        .def_readonly("name", &SimAccess::name).def_readonly("address", &SimAccess::address)
+        .def_readonly("bits", &SimAccess::bits).def_readonly("value", &SimAccess::value);
+    py::class_<SimStep>(m, "SimStep")
+        .def_readonly("instruction", &SimStep::instruction)
+        .def_readonly("reads", &SimStep::reads).def_readonly("writes", &SimStep::writes)
+        .def_readonly("next", &SimStep::next).def_readonly("flags", &SimStep::flags);
+    py::class_<Simulation>(m, "Simulation")
+        .def_readonly("registers", &Simulation::registers).def_readonly("memory", &Simulation::memory)
+        .def_readonly("steps", &Simulation::steps).def_readonly("stop", &Simulation::stop)
+        .def_readonly("pc", &Simulation::pc);
+    m.def("simulate", &simulate, py::arg("function"), py::arg("registers")=py::dict(),
+          py::arg("memory")=py::dict(), py::arg("limit")=1024);
     bindWorkspace(m);
 }

@@ -183,6 +183,9 @@ void Studio::menus()
     command(analysis, "showStack", "栈变量与参数", QKeySequence("Ctrl+Alt+S"), [this] {
         panel(current()->stackPage_);
     }, true, true);
+    command(analysis, "showSimulation", "IR 模拟", QKeySequence("Ctrl+Alt+M"), [this] {
+        panel(current()->simulationPage_);
+    }, true, true);
     analysis->addSeparator();
     command(analysis, "loadPlan", "导入方案…", {}, click("import"));
     command(analysis, "savePlanAs", "另存为方案…", {}, click("savePlan"));
