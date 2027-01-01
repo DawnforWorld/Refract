@@ -25,6 +25,7 @@ public:
     explicit Window(QWidget* parent = nullptr);
     void open(const QString& path, std::optional<std::uint32_t> rva = {});
     void openTrace(const QString& path);
+    void openSignatures(const QString& path);
     void saveAs(const QString& path);
     void navigate(refract::Address address, std::optional<refract::Address> function = {});
     const refract::Session& session() const { return session_; }
@@ -49,6 +50,10 @@ private:
     void annotate(Address address, bool comment);
     void updateSymbols();
     void setupNavigation();
+    void setupSignatures();
+    void addSignature();
+    void updateSignatures();
+    void signaturesChanged();
     void showReferences(Address target);
     void toggleBookmark();
     void findInstruction();
@@ -104,6 +109,9 @@ private:
     QComboBox* compareTo_{};
     QTreeWidget* differences_{};
     QTreeWidget* definitions_{};
+    QWidget* signaturePage_{};
+    QLabel* signatureInfo_{};
+    QTreeWidget* candidates_{};
     QComboBox* operands_{};
     QLineEdit* value_{};
     QPushButton* apply_{};

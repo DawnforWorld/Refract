@@ -26,6 +26,7 @@ public:
     std::function<void(Address, std::optional<Address>)> onJump;
     std::function<void(Address)> onRename;
     std::function<void(Address)> onReferences;
+    std::function<void()> onIndex;
 
 private:
     void advance();

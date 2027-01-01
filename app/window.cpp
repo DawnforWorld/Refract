@@ -10,6 +10,9 @@
 #include <QComboBox>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QDialogButtonBox>
+#include <QFormLayout>
+#include <QHeaderView>
 #include <QInputDialog>
 #include <QLineEdit>
 #include <QLabel>
@@ -127,6 +130,7 @@ void Window::showPage()
     rows_.clear();
     code_->clear();
     const auto& page = workspace_.page();
+    tabs_->setTabVisible(tabs_->indexOf(signaturePage_), workspace_.module() != nullptr);
     const auto selected = page.instruction;
     replay_->setTrace(page.trace.empty() ? Trace{} : parseTrace(page.trace, *session_.at(0).function));
     const int defaultPlan = workspace_.module() ? 2 : 0;
@@ -217,6 +221,146 @@ void Window::closeEvent(QCloseEvent* event)
 {
     event->ignore();
     attempt([&] { if (allowReplace()) event->accept(); });
+}
+
+void Window::setupSignatures()
+{
+    signaturePage_ = new QWidget;
+    auto* pane = new QVBoxLayout(signaturePage_);
+    pane->setContentsMargins(0, 4, 0, 0);
+    auto* controls = new QHBoxLayout;
+    signatureInfo_ = new QLabel;
+    signatureInfo_->setTextFormat(Qt::PlainText);
+    signatureInfo_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    controls->addWidget(signatureInfo_, 1);
+    controls->addWidget(button("收录当前函数", "addSignature", [this] { addSignature(); }));
+    controls->addWidget(button("导入签名", "importSignatures", [this] {
+        const auto path = QFileDialog::getOpenFileName(this, "合并相同构建配置的签名库", {}, "JSON (*.json)");
+        if (!path.isEmpty())
+            openSignatures(path);
+    }));
+    controls->addWidget(button("导出", "exportSignatures", [this] {
+        const auto data = workspace_.module()->exportSignatures();
+        const auto path = savePath(this, "导出签名库", "json", sourceFile_);
+        if (!path.isEmpty())
+            writeFile(path, data);
+    }));
+    controls->addWidget(button("移除库", "clearSignatures", [this] {
+        if (workspace_.module()->signatureCount() && QMessageBox::question(this, "移除当前签名库",
+                "从此项目移除所有签名？手工名称与外部文件将保留。") == QMessageBox::Yes) {
+            workspace_.module()->clearSignatures();
+            signaturesChanged();
+        }
+    }));
+    pane->addLayout(controls);
+    candidates_ = new QTreeWidget;
+    candidates_->setObjectName("candidates");
+    candidates_->setHeaderLabels({"位置", "候选名", "库 / 版本", "匹配依据", "函数原型"});
+    candidates_->setRootIsDecorated(false);
+    candidates_->setAlternatingRowColors(true);
+    candidates_->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    candidates_->setToolTip("双击采用并锁定候选名称。F2 清空手工名以恢复原名或唯一候选。");
+    connect(candidates_, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem* row) {
+        attempt([&] {
+            auto* module = workspace_.module();
+            const auto va = row->data(0, Qt::UserRole).toULongLong();
+            const auto name = row->text(1).toStdString();
+            if (module->names().contains(va) && QMessageBox::question(this, "手工名称",
+                    "用所选候选名替换当前手工名称？") != QMessageBox::Yes)
+                return;
+            module->rename(va, name);
+            signaturesChanged();
+        });
+    });
+    pane->addWidget(candidates_);
+    tabs_->addTab(signaturePage_, "静态库签名");
+    browser_->onIndex = [this] {
+        updateSymbols();
+        updateSignatures();
+    };
+}
+
+void Window::openSignatures(const QString& path)
+{
+    auto* module = workspace_.module();
+    if (!module)
+        throw std::invalid_argument("请先打开 PE");
+    module->importSignatures(readFile(path, 16 * 1024 * 1024).toStdString());
+    signaturesChanged();
+}
+
+void Window::signaturesChanged()
+{
+    markDirty();
+    browser_->refreshList();
+    updateSymbols();
+    inspect();
+    tabs_->setCurrentWidget(signaturePage_);
+}
+
+void Window::addSignature()
+{
+    auto* module = workspace_.module();
+    const auto entry = workspace_.location().function;
+    if (!module->signatureLength(entry))
+        throw std::invalid_argument("仅支持字节连续、出口已解析且含返回指令的函数。");
+    QDialog dialog(this);
+    dialog.setWindowTitle("从原始函数生成精确签名");
+    auto* form = new QFormLayout(&dialog);
+    QLineEdit name(str(module->name(entry))), prototype, library, version, build(str(module->signatureBuild()));
+    name.setObjectName("signatureName");
+    prototype.setObjectName("signaturePrototype");
+    library.setObjectName("signatureLibrary");
+    version.setObjectName("signatureVersion");
+    build.setObjectName("signatureBuild");
+    build.setReadOnly(!module->signatureBuild().empty());
+    build.setPlaceholderText("例如 MSVC 2022 Release");
+    form->addRow("函数名", &name);
+    form->addRow("原型（选填）", &prototype);
+    form->addRow("库名称", &library);
+    form->addRow("库版本", &version);
+    form->addRow("构建配置", &build);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    form->addRow(buttons);
+    dialog.resize(490, dialog.sizeHint().height());
+    if (dialog.exec() == QDialog::Accepted) {
+        const auto text = [](const QLineEdit& edit) { return edit.text().trimmed().toStdString(); };
+        module->addSignature(entry, {text(name), text(prototype), text(library), text(version)}, text(build));
+        signaturesChanged();
+    }
+}
+
+void Window::updateSignatures()
+{
+    candidates_->clear();
+    const auto* module = workspace_.module();
+    if (!module || !code_->currentItem())
+        return;
+    const auto entry = workspace_.location().function;
+    const auto status = QString("%1 条签名  ·  %2  ·  当前函数 %3")
+        .arg(module->signatureCount()).arg(module->signatureCount() ? str(module->signatureBuild()) : "未导入")
+        .arg(module->signatureLength(entry) ? QString("%1 字节").arg(module->signatureLength(entry)) : "不适合精确匹配");
+    signatureInfo_->setText(status);
+    signatureInfo_->setToolTip(status + "\n左侧切换到“库候选”可查看全模块匹配。双击候选行可锁定名称。");
+    const auto show = [&](Address va, const QString& title) {
+        const auto& matches = module->candidates(va);
+        const auto size = module->signatureLength(va);
+        const auto label = module->names().contains(va) ? "手工名优先" : module->usesSignature(va) ? "唯一候选"
+            : matches.size() > 1 ? "存在歧义" : size < 12 ? "短函数" : "导出名优先";
+        for (const auto& candidate : matches) {
+            auto* row = new QTreeWidgetItem(candidates_, {title + "  " + str(hex(va)), str(candidate.name),
+                str(candidate.library + " " + candidate.version),
+                QString("%1 字节相同 · %2").arg(size).arg(label), str(candidate.prototype)});
+            row->setData(0, Qt::UserRole, QVariant::fromValue<qulonglong>(va));
+            row->setForeground(1, QColor("#69e3cf"));
+            row->setToolTip(4, str(candidate.prototype));
+        }
+    };
+    show(entry, "当前");
+    if (const auto it = refs_.find(selected().address); it != refs_.end() && it->second.to != entry)
+        show(it->second.to, "目标");
 }
 
 void Window::importPlan()

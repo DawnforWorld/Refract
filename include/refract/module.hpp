@@ -34,6 +34,11 @@ struct Field {
     Address value;
 };
 
+struct LibrarySymbol {
+    std::string name, prototype, library, version;
+    bool operator==(const LibrarySymbol&) const = default;
+};
+
 struct ScanProgress {
     std::size_t scanned{}, pending{}, instructions{}, failed{}, truncated{};
     bool limited{};
@@ -61,6 +66,15 @@ public:
     void rename(Address va, std::string text);
     void comment(Address va, std::string text);
     void bookmark(Address va, bool enabled);
+    void addSignature(Address entry, LibrarySymbol symbol, const std::string& build);
+    void importSignatures(std::string_view json);
+    void clearSignatures();
+    std::string exportSignatures() const;
+    const auto& signatureBuild() const { return signatureBuild_; }
+    std::size_t signatureCount() const { return signatureCount_; }
+    const std::vector<LibrarySymbol>& candidates(Address entry) const;
+    std::size_t signatureLength(Address entry) const;
+    bool usesSignature(Address entry) const;
     std::vector<Reference> incoming(Address va) const;
     std::vector<Reference> outgoing(Address function) const;
     std::optional<Address> containing(Address va) const;
@@ -82,6 +96,13 @@ private:
     std::map<Address, Address> owner_;
     std::deque<Address> pending_;
     std::set<Address> indexed_;
+    std::map<Address, std::size_t> extents_;
+    using Library = std::map<std::string, std::vector<LibrarySymbol>, std::less<>>;
+    Library signatures_;
+    std::string signatureBuild_;
+    std::size_t signatureCount_{}, signatureBytes_{};
+    std::string_view code(Address entry) const;
+    void indexExtent(const Function& f);
     std::size_t failed_{}, truncated_{};
     bool limited_{};
     void loadDirectory(unsigned index);

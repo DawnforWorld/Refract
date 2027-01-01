@@ -206,6 +206,48 @@ void desktop()
         QApplication::processEvents();
         CHECK(window.grab().save(qEnvironmentVariable("REFRACT_SCREENSHOT") + ".module.png"));
     }
+    window.open(QApplication::applicationDirPath() + "/sample_catalog.dll");
+    search->setText("weighted_total");
+    QTest::keyClick(search, Qt::Key_Return);
+    QTimer::singleShot(0, [] {
+        auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        if (dialog && dialog->findChild<QLineEdit*>("signatureName")) {
+            dialog->findChild<QLineEdit*>("signatureLibrary")->setText("SampleMath");
+            dialog->findChild<QLineEdit*>("signatureVersion")->setText("1");
+            dialog->findChild<QLineEdit*>("signatureBuild")->setText("msvc");
+            dialog->findChild<QLineEdit*>("signaturePrototype")->setText("unsigned weighted_total(unsigned, unsigned)");
+            dialog->accept();
+        }
+    });
+    click("addSignature");
+    auto* matches = window.findChild<QTreeWidget*>("candidates");
+    CHECK(matches->topLevelItemCount() == 1);
+    window.saveAs(stored);
+    QFile archive(stored);
+    CHECK(archive.open(QIODevice::ReadOnly));
+    const auto reference = Workspace::load(archive.readAll().toStdString());
+    archive.close();
+    QFile catalog(dir.filePath("library.json"));
+    CHECK(catalog.open(QIODevice::WriteOnly));
+    catalog.write(QByteArray::fromStdString(reference.module()->exportSignatures()));
+    catalog.close();
+    window.open(dll);
+    window.openSignatures(catalog.fileName());
+    search->setText("shipping_cost");
+    QTest::keyClick(search, Qt::Key_Return);
+    CHECK(QTest::qWaitFor([&] { return !code->findItems("weighted_total", Qt::MatchContains, 4).isEmpty(); }, 3000));
+    code->setCurrentItem(code->findItems("weighted_total", Qt::MatchContains, 4).front());
+    CHECK(matches->topLevelItemCount() == 1 && matches->topLevelItem(0)->text(0).contains("目标"));
+    CHECK(matches->topLevelItem(0)->text(4).startsWith("unsigned"));
+    if (qEnvironmentVariableIsSet("REFRACT_SCREENSHOT"))
+        CHECK(window.grab().save(qEnvironmentVariable("REFRACT_SCREENSHOT") + ".library.png"));
+    matches->itemActivated(matches->topLevelItem(0), 1);
+    CHECK(matches->topLevelItem(0)->text(3).contains("手工名"));
+    action("跟随");
+    CHECK(matches->topLevelItem(0)->text(0).contains("当前"));
+    auto* kind = window.findChild<QComboBox*>("symbolKind");
+    kind->setCurrentText("库候选");
+    CHECK(symbols->model()->rowCount() == 1);
 }
 } // namespace
 

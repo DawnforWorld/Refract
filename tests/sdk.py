@@ -10,6 +10,24 @@ import refract as rf
 
 
 class SdkTests(unittest.TestCase):
+    def test_signatures(self):
+        reference = rf.Workspace.open((binary_dir / "sample_catalog.dll").read_bytes())
+        source = reference.module
+        entry = next(va for va, s in source.functions.items() if s.name == "weighted_total")
+        symbol = rf.LibrarySymbol("weighted_total", "unsigned weighted_total(unsigned, unsigned)",
+                                  "SampleMath", "1")
+        source.add_signature(entry, symbol, "msvc")
+        target = rf.Workspace.open((binary_dir / "module_fixture.dll").read_bytes())
+        m = target.module
+        m.scan(1000)
+        m.import_signatures(source.export_signatures())
+        matches = [va for va in m.functions if m.uses_signature(va)]
+        self.assertEqual(len(matches), 1)
+        self.assertEqual(m.candidates(matches[0])[0].prototype, symbol.prototype)
+        self.assertEqual(m.name(matches[0]), "weighted_total")
+        m.clear_signatures()
+        self.assertTrue(m.name(matches[0]).startswith("sub_"))
+
     def test_workspace(self):
         image = (binary_dir / "module_fixture.dll").read_bytes()
         w = rf.Workspace.open(image, "module_fixture.dll")

@@ -44,6 +44,8 @@ public:
                 text += "\n" + str(it->second.source + "  ·  " + it->second.name);
             if (module_->comments().contains(va))
                 text += "\n" + str(module_->comments().at(va));
+            for (const auto& item : module_->candidates(va))
+                text += "\n" + str(item.library + " " + item.version + " · " + item.name + " " + item.prototype);
             return text;
         }
         return {};
@@ -67,6 +69,10 @@ public:
                     || address(va - module_->image().base).contains(query, Qt::CaseInsensitive))
                     return true;
                 const auto it = module_->functions().find(va);
+                for (const auto& candidate : module_->candidates(va))
+                    if (str(candidate.name + " " + candidate.library + " " + candidate.prototype)
+                        .contains(query, Qt::CaseInsensitive))
+                        return true;
                 return it != module_->functions().end() && str(it->second.name).contains(query, Qt::CaseInsensitive);
             };
             const auto load = [&](const auto& items) {
@@ -82,6 +88,10 @@ public:
                         rows_.push_back(va);
             if (kind == 3) load(module_->comments());
             if (kind == 4) load(module_->names());
+            if (kind == 5)
+                for (const auto& [va, _] : module_->functions())
+                    if (!module_->candidates(va).empty() && matches(va))
+                        rows_.push_back(va);
         }
         endResetModel();
     }
@@ -91,6 +101,8 @@ private:
     {
         if ((kind_ == 2 || kind_ == 3) && module_->comments().contains(va))
             return str(module_->comments().at(va));
+        if (kind_ == 5 && !module_->candidates(va).empty())
+            return str(module_->name(va)) + " · " + str(module_->candidates(va).front().library);
         return str(module_->name(va));
     }
     int kind_{};
@@ -106,7 +118,7 @@ ModuleBrowser::ModuleBrowser(QWidget* parent) : QWidget(parent)
     auto* tools = new QHBoxLayout;
     kind_ = new QComboBox;
     kind_->setObjectName("symbolKind");
-    kind_->addItems({"函数", "导入", "书签", "注释", "命名"});
+    kind_->addItems({"函数", "导入", "书签", "注释", "命名", "库候选"});
     tools->addWidget(kind_);
     search_ = new QLineEdit;
     search_->setObjectName("symbolSearch");
@@ -258,6 +270,8 @@ void ModuleBrowser::advance()
     if (!timer_->isActive() || progress.scanned >= lastUpdate_ + 1024) {
         lastUpdate_ = progress.scanned;
         refreshList();
+        if (onIndex && module_->signatureCount())
+            onIndex();
         if (target_ && function_)
             showReferences(*target_, *function_, false);
     }

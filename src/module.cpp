@@ -194,6 +194,8 @@ std::string Module::name(Address va) const
 {
     if (auto it = names_.find(va); it != names_.end())
         return it->second;
+    if (usesSignature(va))
+        return candidates(va).front().name;
     if (auto it = functions_.find(va); it != functions_.end())
         return it->second.name;
     if (auto it = imports_.find(va); it != imports_.end())
@@ -263,6 +265,7 @@ Function Module::collect(Address va)
     auto f = decodeFunction(file_, image_, va, end, &refs);
     if (!indexed_.insert(va).second)
         return f;
+    indexExtent(f);
     bool partial = false;
     for (const auto& [_, block] : f.blocks) {
         for (const auto& inst : block)

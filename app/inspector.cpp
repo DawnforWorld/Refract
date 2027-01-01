@@ -113,6 +113,7 @@ void Window::inspect()
     const auto& inst = selected();
     workspace_.focus(inst.address);
     browser_->showReferences(inst.address, workspace_.location().function, false);
+    updateSignatures();
     location_->setText(str(hex(inst.address)));
     operands_->clear();
     for (std::size_t i = 0; i < inst.args.size(); ++i) {

@@ -223,13 +223,18 @@ void Window::updateSymbols()
         const bool starred = module->bookmarks().contains(va);
         if (starred)
             info << "★";
-        if (module->names().contains(va))
+        if (module->names().contains(va) || module->usesSignature(va))
             info << str(module->name(va));
         if (refs_.contains(va)) {
             const auto& ref = refs_.at(va);
             auto target = module->preview(ref.to);
             if (target != hex(ref.to))
                 info << "→ " + str(target);
+            if (module->usesSignature(ref.to)) {
+                const auto& prototype = module->candidates(ref.to).front().prototype;
+                if (!prototype.empty())
+                    info << str(prototype);
+            }
         }
         if (module->comments().contains(va))
             info << str(module->comments().at(va));
