@@ -19,6 +19,13 @@ struct Dependency {
     Certainty certainty;
 };
 
+struct MemoryObservation {
+    Address address;
+    unsigned size;
+    bool write;
+    std::optional<Address> value;
+};
+
 struct Event {
     EventId id{};
     Address pc{};
@@ -29,6 +36,8 @@ struct Event {
     std::vector<std::string> reads;
     std::vector<std::string> writes;
     std::vector<Dependency> dependencies;
+    std::optional<Address> sp;
+    std::vector<MemoryObservation> memory;
 };
 
 struct Trace {
@@ -37,6 +46,7 @@ struct Trace {
     std::string version;
     std::vector<Event> events;
     std::map<EventId, std::size_t> positions;
+    Address entry{};
     std::optional<std::size_t> find(EventId id) const;
 };
 

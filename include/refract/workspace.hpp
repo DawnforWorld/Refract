@@ -2,6 +2,7 @@
 
 #include <refract/module.hpp>
 #include <refract/session.hpp>
+#include <refract/trace.hpp>
 
 namespace refract {
 struct Location {
@@ -16,6 +17,13 @@ struct StackPiece {
     std::string role;
 };
 
+struct StackObservation {
+    EventId id;
+    Address address;
+    std::optional<Address> value;
+    bool bytesMatch, gap;
+};
+
 // All offsets are signed byte displacements. spOffset uses the pre-instruction SP.
 struct StackAccess {
     Location site;
@@ -25,6 +33,7 @@ struct StackAccess {
     std::optional<Location> producer;
     std::vector<StackPiece> sources; // Previous bytes for a write.
     std::vector<Location> readers, overwrites;
+    std::vector<StackObservation> observations;
 };
 
 struct StackReport {
@@ -32,6 +41,7 @@ struct StackReport {
     std::vector<StackAccess> events;
     std::vector<std::string> diagnostics;
     bool windowsAbi{};
+    void attachTrace(const Trace& trace);
 };
 
 struct FunctionPage {

@@ -28,10 +28,10 @@ std::string label(const Json& value)
 struct Access {
     std::string description;
     std::vector<std::string> locations;
-    bool memory{};
+    std::optional<MemoryObservation> memory;
 };
 
-Access access(const Json& row)
+Access access(const Json& row, bool write)
 {
     Access a;
     if (row.contains("reg") == row.contains("memory"))
@@ -41,12 +41,12 @@ Access access(const Json& row)
         a.description = label(row.at("reg"));
         a.locations.push_back(a.description);
     } else {
-        a.memory = true;
         const auto address = number(row.at("memory"));
         size = number(row.at("size"));
         if (!size || size > 8 || address > UINT64_MAX - (size - 1))
             throw std::invalid_argument("Invalid trace memory access");
         a.description = std::format("[{} / {} B]", hex(address), size);
+        a.memory = MemoryObservation{address, static_cast<unsigned>(size), write, {}};
         for (std::uint64_t i = 0; i < size; ++i)
             a.locations.push_back("[" + hex(address + i) + "]");
     }
@@ -55,6 +55,8 @@ Access access(const Json& row)
         if (size < 8 && value >= (1ULL << (8 * size)))
             throw std::invalid_argument("Value exceeds trace access width");
         a.description += "=" + hex(value);
+        if (a.memory)
+            a.memory->value = value;
     }
     return a;
 }
@@ -127,7 +129,9 @@ void dataflow(Event& event, const Json& row, State& registers, State& memory)
     // output as depending on all inputs and carry uncertainty downstream.
     Certainty effect = Certainty::observed;
     for (const auto& read : reads) {
-        const auto a = access(read);
+        const auto a = access(read, false);
+        if (a.memory)
+            event.memory.push_back(*a.memory);
         event.reads.push_back(a.description);
         const auto& state = a.memory ? memory : registers;
         for (const auto& key : a.locations) {
@@ -142,7 +146,9 @@ void dataflow(Event& event, const Json& row, State& registers, State& memory)
         }
     }
     for (const auto& write : writes) {
-        const auto a = access(write);
+        const auto a = access(write, true);
+        if (a.memory)
+            event.memory.push_back(*a.memory);
         event.writes.push_back(a.description);
         auto& state = a.memory ? memory : registers;
         for (const auto& key : a.locations)
@@ -161,6 +167,7 @@ Trace parseTrace(std::string_view text, const Function& input)
         throw std::invalid_argument("Trace entry differs from current function");
     const auto runtimeEntry = number(json.at("runtimeEntry"));
     Trace trace;
+    trace.entry = input.entry;
     trace.run = label(json.at("run"));
     trace.module = label(json.at("module"));
     trace.version = label(json.at("codeVersion"));
@@ -177,6 +184,11 @@ Trace parseTrace(std::string_view text, const Function& input)
             throw std::invalid_argument("Invalid thread identifier");
         event.id = {static_cast<std::uint32_t>(tid), number(row.at("seq"))};
         event.pc = number(row.at("pc"));
+        if (row.contains("sp")) {
+            event.sp = number(row.at("sp"));
+            if (input.arch == Architecture::x86 && *event.sp > UINT32_MAX)
+                throw std::invalid_argument("SP exceeds x86 address width");
+        }
         auto& thread = threads[event.id.thread];
         if (event.id.sequence <= thread.last)
             throw std::invalid_argument("Thread sequences must start at 1 or later and strictly increase");

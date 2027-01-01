@@ -185,6 +185,22 @@ void desktop()
         page.findChild<QPushButton*>("back")->click();
         CHECK(page.session().current().function->entry == base+7);
         CHECK(list->selectedItems().first()->text(7) == "rbx");
+        QFile trace(temp.filePath("observed.json"));
+        CHECK(trace.open(QIODevice::WriteOnly));
+        trace.write(QString(R"({"traceVersion":1,"staticEntry":%1,"runtimeEntry":1024,
+            "run":"fixture","module":"sample","codeVersion":"1","events":[
+            {"thread":9,"seq":4,"pc":1024,"sp":512,"bytes":[72,139,68,36,8],
+             "reads":[{"memory":520,"size":8,"value":19}],"writes":[]}]})")
+                        .arg(base+7).toUtf8());
+        trace.close();
+        page.openTrace(trace.fileName());
+        tabs->setCurrentWidget(toggle->parentWidget());
+        auto* observed = list->selectedItems().first()->child(0);
+        CHECK(observed && observed->text(0).contains("0x13"));
+        CHECK(list->selectedItems().first()->text(7) == "rbx");
+        list->itemActivated(observed, 0);
+        CHECK(page.findChild<QComboBox*>("threads")->currentData().toUInt() == 9);
+        CHECK(page.findChild<QLineEdit*>("sequence")->text() == "4");
     }
     Window window;
     window.setAttribute(Qt::WA_DontShowOnScreen);

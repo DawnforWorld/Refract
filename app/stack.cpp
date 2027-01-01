@@ -1,4 +1,5 @@
 #include "window.hpp"
+#include "replay.hpp"
 
 #include <QCheckBox>
 #include <QHeaderView>
@@ -98,6 +99,13 @@ void Window::setupStack()
     for (auto* toggle : {useCallers_, windowsAbi_})
         connect(toggle, &QCheckBox::toggled, this, [this] { refreshStack(); });
     connect(stackList_, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem* row) {
+        if (row->data(0, Qt::UserRole + 1).isValid()) {
+            const EventId id{row->data(0, Qt::UserRole + 1).toUInt(),
+                             row->data(1, Qt::UserRole + 1).toULongLong()};
+            tabs_->setCurrentWidget(replay_);
+            replay_->seek(id);
+            return;
+        }
         const auto function = row->data(0, Qt::UserRole);
         if (!function.isValid())
             return;
@@ -124,7 +132,8 @@ void Window::refreshStack()
 {
     if (tabs_->currentWidget() != stackPage_ || !workspace_.module())
         return;
-    const auto report = workspace_.stack(useCallers_->isChecked(), windowsAbi_->isChecked());
+    auto report = workspace_.stack(useCallers_->isChecked(), windowsAbi_->isChecked());
+    report.attachTrace(replay_->trace());
     const auto base = workspace_.module()->image().base;
     const auto rva = [base](Location site) { return str(hex(site.instruction - base)); };
     stackRows_.clear();
@@ -159,6 +168,17 @@ void Window::refreshStack()
         row->setForeground(1, QColor(write ? "#f1b97b" : e.kind == "read" ? "#80dccd" : "#bfa3eb"));
         row->setToolTip(7, row->text(7));
         QStringList summary;
+        for (const auto& obs : e.observations) {
+            auto* item = new QTreeWidgetItem(row);
+            item->setFirstColumnSpanned(true);
+            item->setText(0, "  Trace  " + str(describe(obs.id)) + "    [" + str(hex(obs.address))
+                + "] = " + (obs.value ? str(hex(*obs.value)) : "未记录值")
+                + (obs.bytesMatch ? "    指令字节一致" : "    仅地址映射") + (obs.gap ? "    前有缺口" : ""));
+            item->setToolTip(0, "双击定位到 Trace 事件");
+            item->setForeground(0, QColor("#80dccd"));
+            item->setData(0, Qt::UserRole + 1, obs.id.thread);
+            item->setData(1, Qt::UserRole + 1, qulonglong(obs.id.sequence));
+        }
         const auto child = [&](const QString& what, std::optional<Location> target, const QString& info) {
             auto* item = new QTreeWidgetItem(row, {target ? rva(*target) : "未知", what, info});
             item->setFirstColumnSpanned(true);
@@ -187,6 +207,8 @@ void Window::refreshStack()
             child("被覆盖", site, {});
         if (!e.readers.empty() || !e.overwrites.empty())
             summary.prepend(QString("%1 处读取  ·  %2 处覆盖").arg(e.readers.size()).arg(e.overwrites.size()));
+        if (!e.observations.empty())
+            summary.prepend(QString("Trace ×%1").arg(e.observations.size()));
         row->setText(8, summary.join("  ·  "));
         row->setToolTip(8, summary.join("\n"));
     }

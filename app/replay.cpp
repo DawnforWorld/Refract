@@ -111,7 +111,7 @@ void Replay::setTrace(Trace trace)
     filter();
 }
 
-void Replay::filter()
+void Replay::filter(bool selectFirst)
 {
     const bool all = threads_->currentIndex() == 0;
     sequence_->setEnabled(!all);
@@ -122,8 +122,22 @@ void Replay::filter()
         if (!hide && !first)
             first = rows_[i];
     }
-    events_->setCurrentItem(first);
-    showEvent();
+    if (selectFirst) {
+        events_->setCurrentItem(first);
+        showEvent();
+    }
+}
+
+void Replay::seek(EventId id)
+{
+    if (!trace_.find(id))
+        return;
+    const QSignalBlocker block(threads_);
+    threads_->setCurrentIndex(threads_->findData(id.thread));
+    filter(false);
+    sequence_->setText(QString::number(id.sequence));
+    jump();
+    events_->scrollToItem(events_->currentItem(), QAbstractItemView::PositionAtCenter);
 }
 
 void Replay::jump()

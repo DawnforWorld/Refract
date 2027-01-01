@@ -16,11 +16,13 @@ class Replay final : public QWidget {
 public:
     explicit Replay(QWidget* parent = nullptr);
     void setTrace(refract::Trace trace);
+    const refract::Trace& trace() const { return trace_; }
+    void seek(refract::EventId id);
     std::function<void()> onImport;
     std::function<void(refract::Address)> locate;
 
 private:
-    void filter();
+    void filter(bool selectFirst = true);
     void jump();
     void showEvent();
     void moveBy(int delta);

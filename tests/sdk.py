@@ -11,6 +11,39 @@ import refract as rf
 
 
 class SdkTests(unittest.TestCase):
+    def test_stack_observations(self):
+        data = bytearray(rf.example_pe(rf.Architecture.x86))
+        data[0x200:0x203] = b"\x53\x58\xc3"
+        w = rf.Workspace.open(bytes(data))
+        f = w.session.current.function
+        load = {"memory": 996, "size": 4, "value": 99}
+        push = dict(thread=1, seq=1, pc=2000, sp=1000, reads=[], writes=[load], bytes=[0x53])
+        pop = dict(thread=1, seq=2, pc=2001, sp=996, reads=[load], writes=[])
+        events = [push, pop, dict(pop, seq=3, bytes=[0x53]),
+                  dict(pop, seq=4, sp=1000), dict(pop, seq=5, complete=False),
+                  dict(pop, seq=6, reads=[dict(load, size=2)]),
+                  dict(pop, seq=7, reads=[], writes=[load]),
+                  dict(pop, seq=9, reads=[{"memory": 996, "size": 4}])]
+        source = dict(traceVersion=1, run="test", module="example", codeVersion="1",
+                      staticEntry=f.entry, runtimeEntry=2000, events=events)
+        trace = rf.parse_trace(json.dumps(source), f)
+        self.assertEqual(trace.events[0].sp, 1000)
+        self.assertTrue(trace.events[0].memory[0].write)
+        report = w.stack()
+        report.attach_trace(trace)
+        report.attach_trace(trace)
+        store, read, _ = report.events
+        self.assertEqual(store.value, "ebx")
+        self.assertTrue(store.observations[0].bytes_match)
+        self.assertEqual([o.id.sequence for o in read.observations], [2, 9])
+        self.assertFalse(read.observations[0].bytes_match)
+        self.assertEqual(read.observations[0].value, 99)
+        self.assertIsNone(read.observations[1].value)
+        self.assertTrue(read.observations[1].gap)
+        events[0]["sp"] = 1 << 32
+        with self.assertRaises(ValueError):
+            rf.parse_trace(json.dumps(source), f)
+
     def test_stack(self):
         w = rf.Workspace.open((binary_dir / "module_fixture.dll").read_bytes())
         entry = next(a for a, s in w.module.functions.items() if s.name == "shipping_cost")

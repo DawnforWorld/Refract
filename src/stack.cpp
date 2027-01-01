@@ -419,6 +419,35 @@ public:
 };
 } // namespace
 
+void StackReport::attachTrace(const Trace& trace)
+{
+    // Each modeled instruction has at most one stack access per direction.
+    std::map<std::pair<Address, bool>, StackAccess*> index;
+    for (auto& e : events) {
+        if (e.site.function != trace.entry)
+            continue;
+        e.observations.clear();
+        if (e.spOffset && (e.kind == "read" || e.kind == "write"))
+            index[{e.site.instruction, e.kind == "write"}] = &e;
+    }
+    for (const auto& event : trace.events) {
+        if (!event.complete || !event.sp || !event.instruction)
+            continue;
+        for (const auto& access : event.memory) {
+            auto it = index.find({*event.instruction, access.write});
+            if (it == index.end() || it->second->bytes != access.size)
+                continue;
+            auto& e = *it->second;
+            const auto delta = *e.spOffset;
+            const Address address = *event.sp + Address(delta);
+            if (address != access.address || (delta < 0 ? address > *event.sp : address < *event.sp))
+                continue;
+            e.observations.push_back({event.id, address, access.value, event.mapping == "bytes match",
+                                      event.missingBefore != 0});
+        }
+    }
+}
+
 StackReport Workspace::stack(bool withCallers, bool windowsAbi) const
 {
     StackReport report;

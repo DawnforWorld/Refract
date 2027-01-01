@@ -188,13 +188,20 @@ PYBIND11_MODULE(refract, m)
     py::class_<Dependency>(m, "Dependency")
         .def_readonly("location", &Dependency::location).def_readonly("writer", &Dependency::writer)
         .def_readonly("certainty", &Dependency::certainty);
+    py::class_<MemoryObservation>(m, "MemoryObservation")
+        .def_readonly("address", &MemoryObservation::address)
+        .def_readonly("size", &MemoryObservation::size)
+        .def_readonly("write", &MemoryObservation::write)
+        .def_readonly("value", &MemoryObservation::value);
     py::class_<Event>(m, "Event")
+        .def_readonly("sp", &Event::sp).def_readonly("memory", &Event::memory)
         .def_readonly("id", &Event::id).def_readonly("pc", &Event::pc)
         .def_readonly("instruction", &Event::instruction).def_readonly("mapping", &Event::mapping)
         .def_readonly("complete", &Event::complete).def_readonly("missing_before", &Event::missingBefore)
         .def_readonly("reads", &Event::reads).def_readonly("writes", &Event::writes)
         .def_readonly("dependencies", &Event::dependencies);
     py::class_<Trace>(m, "Trace")
+        .def_readonly("entry", &Trace::entry)
         .def_readonly("run", &Trace::run).def_readonly("module", &Trace::module)
         .def_readonly("version", &Trace::version).def_readonly("events", &Trace::events)
         .def("find", [](const Trace& t, std::uint32_t tid, std::uint64_t seq) {
