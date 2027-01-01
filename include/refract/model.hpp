@@ -1,6 +1,7 @@
 #pragma once
 
 #include <compare>
+#include <array>
 #include <cstdint>
 #include <map>
 #include <optional>
@@ -96,12 +97,24 @@ Analysis analyze(const Function& function);
 
 struct Section {
     std::uint32_t rva, size, fileOffset;
+    std::string name;
+    std::uint32_t rawSize{}, virtualSize{}, flags{};
+};
+struct Directory {
+    std::uint32_t rva{}, size{};
 };
 struct Image {
     Architecture arch;
     Address base;
     Address entry;
     std::vector<Section> executable;
+    std::vector<Section> sections;
+    std::uint32_t headerSize{}, imageSize{}, peOffset{};
+    std::array<Directory, 16> directories{};
+
+    std::optional<std::size_t> offset(Address va, std::size_t length = 1) const;
+    std::optional<Address> address(std::size_t offset) const;
+    bool isCode(Address va) const;
 };
 
 // All mappings refer to file-backed executable bytes. No native code is run.

@@ -1,8 +1,9 @@
-#include <refract/model.hpp>
+#include "decode.hpp"
 
 #include <capstone/capstone.h>
 
 #include <deque>
+#include <algorithm>
 #include <stdexcept>
 
 namespace refract {
@@ -42,6 +43,40 @@ public:
     }
     Decoder(const Decoder&) = delete;
     Decoder& operator=(const Decoder&) = delete;
+
+    // Work from Capstone operands, never from the formatted assembly. An
+    // indirect call references a slot, not the code address stored in it.
+    std::optional<Reference> reference(const Image& image, Address entry) const
+    {
+        const auto& x = insn->detail->x86;
+        const bool call = cs_insn_group(handle, insn, CS_GRP_CALL);
+        const bool jump = cs_insn_group(handle, insn, CS_GRP_JUMP);
+        for (unsigned i = 0; i < x.op_count; ++i) {
+            const auto& op = x.operands[i];
+            if ((jump || call) && x.op_count == 1 && op.type == X86_OP_IMM) {
+                const auto target = image.arch == Architecture::x86
+                    ? static_cast<std::uint32_t>(op.imm) : static_cast<Address>(op.imm);
+                return Reference{entry, insn->address, target, call ? ReferenceKind::call : ReferenceKind::jump};
+            }
+            if (op.type != X86_OP_MEM || op.mem.index != X86_REG_INVALID
+                || op.mem.segment != X86_REG_INVALID || insn->id == X86_INS_NOP)
+                continue;
+            auto target = static_cast<Address>(op.mem.disp);
+            if (op.mem.base == X86_REG_RIP || op.mem.base == X86_REG_EIP)
+                target += insn->address + insn->size;
+            else if (op.mem.base != X86_REG_INVALID)
+                continue;
+            if (x.addr_size == 4)
+                target = static_cast<std::uint32_t>(target);
+            if (!image.offset(target))
+                continue;
+            const auto kind = call ? ReferenceKind::indirectCall : jump ? ReferenceKind::indirectJump
+                : insn->id == X86_INS_LEA ? ReferenceKind::address
+                : (op.access & CS_AC_WRITE) ? ReferenceKind::write : ReferenceKind::read;
+            return Reference{entry, insn->address, target, kind};
+        }
+        return {};
+    }
 
     std::optional<Instruction> read(View data, Address address)
     {
@@ -138,6 +173,12 @@ Function decode(View file, std::optional<std::uint32_t> rva)
     if (rva && *rva > UINT64_MAX - image.base)
         throw std::invalid_argument("RVA overflow");
     const auto entry = rva ? image.base + *rva : image.entry;
+    return decodeFunction(file, image, entry, {}, nullptr);
+}
+
+Function decodeFunction(View file, const Image& image, Address entry,
+                        std::optional<Address> end, std::vector<Reference>* references)
+{
     Decoder decoder(image.arch);
     std::deque<Address> pending{entry};
     std::map<Address, Instruction> decoded;
@@ -148,7 +189,13 @@ Function decode(View file, std::optional<std::uint32_t> rva)
         pending.pop_front();
         if (decoded.contains(pc) || failed.contains(pc))
             continue;
-        const auto data = mapBytes(file, image, pc);
+        if (end && (pc < entry || pc >= *end)) {
+            failed[pc] = "function boundary";
+            continue;
+        }
+        auto data = mapBytes(file, image, pc);
+        if (end)
+            data = data.first(std::min(data.size(), *end - pc));
         if (data.empty()) {
             failed[pc] = "unmapped/non-executable";
             continue;
@@ -169,6 +216,9 @@ Function decode(View file, std::optional<std::uint32_t> rva)
             failed[pc] = "overlapping instruction";
             continue;
         }
+        if (references)
+            if (const auto ref = decoder.reference(image, entry))
+                references->push_back(*ref);
         for (const auto& edge : inst->exits) {
             if (!edge.target)
                 continue;

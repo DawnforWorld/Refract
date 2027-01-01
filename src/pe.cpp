@@ -48,7 +48,18 @@ Image parsePe(std::span<const std::uint8_t> file)
     const auto limit = wide ? std::numeric_limits<Address>::max() : 0xffffffffULL;
     if (!size || size > limit - base || entry >= size)
         throw std::invalid_argument("Invalid address range");
-    Image image{wide ? Architecture::x64 : Architecture::x86, base, base + entry, {}};
+    Image image{wide ? Architecture::x64 : Architecture::x86, base, base + entry, {}, {}};
+    image.headerSize = headers;
+    image.imageSize = size;
+    image.peOffset = static_cast<std::uint32_t>(pe);
+    const unsigned directoryBase = wide ? 112 : 96;
+    const auto directories = read<std::uint32_t>(file, optional + directoryBase - 4);
+    if (directories > (optionalSize - directoryBase) / 8)
+        throw std::invalid_argument("PE data directories exceed optional header");
+    for (unsigned i = 0; i < std::min(16u, directories); ++i) {
+        const auto pos = optional + directoryBase + 8 * i;
+        image.directories[i] = {read<std::uint32_t>(file, pos), read<std::uint32_t>(file, pos + 4)};
+    }
     std::map<Address, Address> ranges;
     for (std::size_t i = 0; i < count; ++i) {
         const auto at = table + 40 * i;
@@ -60,6 +71,14 @@ Image parsePe(std::span<const std::uint8_t> file)
         if (rawSize && (raw < headers || raw > file.size() || rawSize > file.size() - raw))
             throw std::invalid_argument("Invalid section file bounds");
         const auto extent = virtualSize ? virtualSize : rawSize;
+        std::string name;
+        for (auto c : file.subspan(at, 8)) {
+            if (!c)
+                break;
+            name += c >= 32 && c < 127 ? static_cast<char>(c) : '?';
+        }
+        const Section section{rva, std::min(rawSize, extent), raw, name, rawSize, virtualSize, flags};
+        image.sections.push_back(section);
         if (!extent)
             continue;
         const auto end = Address{rva} + extent;
@@ -70,9 +89,51 @@ Image parsePe(std::span<const std::uint8_t> file)
                 throw std::invalid_argument("Overlapping sections");
         ranges.emplace(rva, end);
         if ((flags & 0x20000000) && rawSize)
-            image.executable.push_back({rva, std::min(rawSize, extent), raw});
+            image.executable.push_back(section);
     }
     return image;
+}
+
+std::optional<std::size_t> Image::offset(Address va, std::size_t length) const
+{
+    if (va < base || !length)
+        return {};
+    const auto rva = va - base;
+    if (rva < headerSize && length <= headerSize - rva)
+        return rva;
+    for (const auto& section : sections) {
+        if (rva < section.rva)
+            continue;
+        const auto delta = rva - section.rva;
+        if (delta < section.size && length <= section.size - delta)
+            return section.fileOffset + delta;
+    }
+    return {};
+}
+
+std::optional<Address> Image::address(std::size_t pos) const
+{
+    if (pos < headerSize)
+        return base + pos;
+    std::optional<Address> match;
+    for (const auto& s : sections) {
+        if (pos >= s.fileOffset && pos - s.fileOffset < s.size) {
+            if (match)
+                return {}; // aliased raw data has no unique virtual address
+            match = base + s.rva + (pos - s.fileOffset);
+        }
+    }
+    return match;
+}
+
+bool Image::isCode(Address va) const
+{
+    if (va < base)
+        return false;
+    const auto rva = va - base;
+    return std::ranges::any_of(executable, [rva](const Section& s) {
+        return rva >= s.rva && rva - s.rva < s.size;
+    });
 }
 
 // A self-contained test fixture with a diamond and a single join. The padding
