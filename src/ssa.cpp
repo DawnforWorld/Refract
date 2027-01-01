@@ -10,9 +10,41 @@ using Bindings = std::map<std::string, Definition>;
 using Blocks = std::set<Address>;
 using Incoming = std::vector<std::pair<Address, EdgeKind>>;
 
-bool invalidates(const Instruction& inst, const std::string& name)
+struct Effects {
+    std::vector<std::string> reads;
+    Names writes;
+    bool barrier{};
+};
+
+Effects effects(const Instruction& inst, Architecture arch)
 {
-    return inst.op == Operation::unknown || (inst.op == Operation::loop && name == "ecx");
+    Effects result;
+    result.barrier = inst.op == Operation::unknown || inst.op == Operation::call;
+    for (const auto& arg : inst.args)
+        result.reads.push_back(registerKey(arg.name, arch));
+    if (inst.memory) {
+        const auto& m = *inst.memory;
+        for (const auto* reg : {&m.base, &m.index})
+            if (!reg->empty() && *reg != "rip" && *reg != "eip")
+                result.reads.push_back(registerKey(*reg, arch));
+    }
+    if (!inst.destination.empty())
+        result.writes.insert(registerKey(inst.destination, arch));
+    if (inst.op == Operation::push || inst.op == Operation::pop) {
+        const auto sp = arch == Architecture::x64 ? "rsp" : "esp";
+        result.reads.emplace_back(sp);
+        result.writes.insert(sp);
+    }
+    if (inst.op == Operation::loop) {
+        const auto counter = arch == Architecture::x64 ? "rcx" : "ecx";
+        result.reads.emplace_back(counter);
+        result.writes.insert(counter);
+    }
+    if (inst.readsFlags)
+        result.reads.emplace_back("flags");
+    if (inst.writesFlags)
+        result.writes.insert("flags");
+    return result;
 }
 } // namespace
 
@@ -21,14 +53,15 @@ Ssa buildSsa(const Function& function, const Analysis& cfg)
     Names names;
     std::map<Address, Incoming> predecessors;
     std::map<Address, Blocks> children, frontier;
+    std::map<Address, Effects> access;
     for (auto id : cfg.reachable) {
         const auto& block = function.blocks.at(id);
         for (const auto& inst : block) {
-            if (!inst.destination.empty())
-                names.insert(inst.destination);
-            for (const auto& arg : inst.args)
-                if (!arg.name.empty())
-                    names.insert(arg.name);
+            const auto& e = access.emplace(inst.address, effects(inst, function.arch)).first->second;
+            names.insert(e.writes.begin(), e.writes.end());
+            for (const auto& name : e.reads)
+                if (!name.empty())
+                    names.insert(name);
         }
         for (const auto& edge : block.back().exits)
             if (edge.target)
@@ -37,7 +70,7 @@ Ssa buildSsa(const Function& function, const Analysis& cfg)
             children[cfg.idom.at(id)].insert(id);
     }
     if (names.size() > 64)
-        throw std::invalid_argument("Too many distinct u32 variables (limit 64)");
+        throw std::invalid_argument("Too many distinct scalar variables (limit 64)");
 
     // For an entry backedge the implicit initial predecessor belongs outside
     // the dominator tree. Its join still needs a phi at the entry itself.
@@ -61,10 +94,11 @@ Ssa buildSsa(const Function& function, const Analysis& cfg)
         Blocks defines, liveIn;
         for (auto id : cfg.reachable) {
             for (const auto& inst : function.blocks.at(id)) {
-                for (const auto& arg : inst.args)
-                    if (arg.name == name)
+                const auto& e = access.at(inst.address);
+                for (const auto& read : e.reads)
+                    if (read == name)
                         liveIn.insert(id);
-                if (inst.destination == name || invalidates(inst, name)) {
+                if (e.writes.contains(name) || e.barrier) {
                     defines.insert(id);
                     break;
                 }
@@ -104,19 +138,18 @@ Ssa buildSsa(const Function& function, const Analysis& cfg)
             current[name] = {name, Origin::phi, id};
 
         for (const auto& inst : function.blocks.at(id)) {
-            for (std::size_t i = 0; i < inst.args.size(); ++i) {
-                const auto& arg = inst.args[i];
-                if (!arg.name.empty())
-                    result.uses[current.at(arg.name)].push_back({inst.address, i, false});
+            const auto& e = access.at(inst.address);
+            for (std::size_t i = 0; i < e.reads.size(); ++i) {
+                if (!e.reads[i].empty())
+                    result.uses[current.at(e.reads[i])].push_back({inst.address, i, false});
             }
-            if (inst.op == Operation::unknown || inst.op == Operation::loop) {
+            if (e.barrier) {
                 for (auto& [name, definition] : current)
-                    if (invalidates(inst, name))
-                        definition = {name, Origin::opaque, inst.address};
+                    definition = {name, Origin::opaque, inst.address};
             }
-            if (!inst.destination.empty()) {
-                auto& dest = current.at(inst.destination);
-                dest = {inst.destination, Origin::write, inst.address};
+            for (const auto& name : e.writes) {
+                auto& dest = current.at(name);
+                dest = {name, Origin::write, inst.address};
                 result.uses.try_emplace(dest);
             }
         }

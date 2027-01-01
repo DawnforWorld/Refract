@@ -161,13 +161,13 @@ auto& instructionAt(auto& function, Address address)
 
 std::string applyChange(Function& work, const ConstantEdit& change)
 {
-    if (change.after > UINT32_MAX)
-        throw std::invalid_argument("Out of range for u32");
     auto& inst = instructionAt(work, change.instruction);
+    if (change.after != truncateTo(change.after, inst.width))
+        throw std::invalid_argument(std::format("Out of range for u{}", inst.width));
     if (change.operand >= inst.args.size() || !inst.args[change.operand].name.empty()
         || inst.args[change.operand].value != change.before)
         throw std::invalid_argument("Expected original literal at " + hex(change.instruction));
-    inst.args[change.operand].value = static_cast<std::uint32_t>(change.after);
+    inst.args[change.operand].value = change.after;
     return std::format("{} arg{}: {} → {}", hex(change.instruction), change.operand + 1,
                        change.before, change.after);
 }
@@ -222,7 +222,7 @@ SnapshotId Session::replay(SnapshotId base, SnapshotId source)
     if (const auto* op = std::get_if<ConstantEdit>(&*original.edit)) {
         const auto& previous = instructionAt(*at(*original.parent).function, op->instruction);
         const auto& target = instructionAt(*at(base).function, op->instruction);
-        if (target.op != previous.op || target.destination != previous.destination)
+        if (target.op != previous.op || target.destination != previous.destination || target.width != previous.width)
             throw std::invalid_argument("IR changed at " + hex(op->instruction));
     }
     return commitEdit(base, *original.edit, source);

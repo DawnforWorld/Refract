@@ -118,7 +118,7 @@ void Window::inspect()
     for (std::size_t i = 0; i < inst.args.size(); ++i) {
         if (!inst.args[i].name.empty())
             continue;
-        operands_->addItem(QString("常量 %1 · u32").arg(i + 1), static_cast<int>(i));
+        operands_->addItem(QString("常量 %1 · u%2").arg(i + 1).arg(inst.width), static_cast<int>(i));
         operands_->setItemData(operands_->count() - 1, QString::number(inst.args[i].value), Qt::UserRole + 1);
     }
     for (std::size_t i = 0; i < inst.exits.size(); ++i) {

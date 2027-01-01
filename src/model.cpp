@@ -9,6 +9,28 @@
 #include <stdexcept>
 
 namespace refract {
+std::uint64_t truncateTo(std::uint64_t value, unsigned width)
+{
+    if (width == 64)
+        return value;
+    if (width != 32)
+        throw std::invalid_argument("Unsupported scalar width");
+    return static_cast<std::uint32_t>(value);
+}
+
+std::string registerKey(const std::string& name, Architecture arch)
+{
+    if (arch == Architecture::x64) {
+        constexpr std::string_view legacy[] = {"eax", "ebx", "ecx", "edx", "esi", "edi", "ebp", "esp"};
+        for (const auto alias : legacy)
+            if (name == alias)
+                return "r" + name.substr(1);
+        if (name.size() >= 3 && name[0] == 'r' && name.ends_with('d') && name[1] >= '0' && name[1] <= '9')
+            return name.substr(0, name.size() - 1);
+    }
+    return name;
+}
+
 std::string hex(Address address)
 {
     return std::format("0x{:X}", address);
@@ -28,6 +50,25 @@ std::string edgeName(EdgeKind kind)
 std::string describe(const Edge& edge)
 {
     return edgeName(edge.kind) + " → " + (edge.target ? hex(*edge.target) : "? " + edge.unresolved);
+}
+
+std::string describe(const Memory& memory)
+{
+    auto text = memory.base;
+    if (!memory.index.empty()) {
+        if (!text.empty())
+            text += " + ";
+        text += memory.index;
+        if (memory.scale > 1)
+            text += "*" + std::to_string(memory.scale);
+    }
+    const auto displacement = static_cast<Address>(memory.displacement);
+    if (text.empty())
+        text = hex(memory.addressBits == 64 ? displacement
+            : displacement & ((Address{1} << memory.addressBits) - 1));
+    else if (memory.displacement)
+        text += memory.displacement > 0 ? " + " + hex(displacement) : " - " + hex(0 - displacement);
+    return (memory.segment.empty() ? "" : memory.segment + ":") + "[" + text + "]";
 }
 
 namespace {
@@ -52,6 +93,9 @@ std::string show(const Operand& arg)
 std::string render(const Instruction& inst, Architecture arch)
 {
     std::string text;
+    const auto width = std::to_string(inst.width);
+    const auto mem = inst.memory ? describe(*inst.memory) : std::string{};
+    const auto sp = arch == Architecture::x64 ? "rsp" : "esp";
     switch (inst.op) {
     case Operation::unknown: text = "unknown effects (" + inst.assembly + ")"; break;
     case Operation::nop: text = "nop"; break;
@@ -61,22 +105,38 @@ std::string render(const Instruction& inst, Architecture arch)
             text = inst.assembly.substr(0, inst.assembly.find(' '));
         break;
     case Operation::ret: text = inst.bytes.empty() ? "return" : "ret (stack effect unknown)"; break;
-    default: break;
-    }
-    if (!inst.args.empty()) {
+    case Operation::load: text = inst.destination + " = load" + width + mem; break;
+    case Operation::store: text = "store" + width + mem + " = " + show(inst.args.at(0)); break;
+    case Operation::lea: text = inst.destination + ":u" + width + " = addr" + mem; break;
+    case Operation::push:
+        text = std::format("push{}({}, {})", width, sp, show(inst.args.at(0)));
+        break;
+    case Operation::pop: text = std::format("{} = pop{}({})", inst.destination, width, sp); break;
+    case Operation::call:
+        text = "call " + (inst.memory ? "load" + width + mem : inst.args.at(0).name.empty()
+            ? hex(inst.args.at(0).value) : inst.args.at(0).name) + "  [effects ?]";
+        break;
+    case Operation::compare:
+    case Operation::test:
+        text = std::format("flags = {}{}({}, {})", inst.op == Operation::compare ? "cmp" : "test",
+                           width, show(inst.args.at(0)), show(inst.args.at(1)));
+        break;
+    default: {
         auto expr = show(inst.args.front());
         if (inst.args.size() == 2)
             expr += symbol(inst.op) + show(inst.args[1]);
         if (inst.destination.empty()) {
             text = "return " + expr;
         } else {
-            text = inst.destination + ":u32 = " + expr;
-            if (!inst.bytes.empty() && arch == Architecture::x64)
-                text += "  [zero upper 32]";
+            text = inst.destination + ":u" + width + " = " + expr;
             if (inst.writesFlags)
                 text += "  flags = ?";
         }
+        break;
     }
+    }
+    if (!inst.destination.empty() && !inst.bytes.empty() && arch == Architecture::x64 && inst.width == 32)
+        text += "  [zero upper 32]";
     for (const auto& edge : inst.exits)
         text += (text.empty() ? "" : "  ") + describe(edge);
     return text;
@@ -105,11 +165,26 @@ void validate(const Function& function)
         for (const auto& inst : block) {
             require(ids.insert(inst.address).second && ids.size() <= 4096, "Invalid instruction ID/count");
             require(inst.bytes.size() <= 15, "Invalid instruction size");
-            require(inst.op >= Operation::unknown && inst.op <= Operation::loop, "Invalid opcode");
+            require(inst.op >= Operation::unknown && inst.op <= Operation::test, "Invalid opcode");
+            require(inst.width == 32 || (inst.width == 64 && function.arch == Architecture::x64),
+                    "Unsupported operand width");
+            for (const auto& arg : inst.args)
+                require(arg.value == truncateTo(arg.value, inst.width), "Literal exceeds operand width");
             const bool binary = !symbol(inst.op).empty();
             const bool value = binary || inst.op == Operation::assign;
-            require(inst.args.size() == (binary ? 2u : value ? 1u : 0u), "Invalid operand count");
-            require(value || inst.destination.empty(), "Unexpected result");
+            const bool compare = inst.op == Operation::compare || inst.op == Operation::test;
+            const bool memory = inst.op == Operation::load || inst.op == Operation::lea || inst.op == Operation::store;
+            const bool unary = inst.op == Operation::store || inst.op == Operation::push
+                || (inst.op == Operation::call && !inst.memory);
+            const bool assigns = inst.op == Operation::load || inst.op == Operation::lea || inst.op == Operation::pop;
+            require(inst.args.size() == (binary || compare ? 2u : value || unary ? 1u : 0u), "Invalid operand count");
+            require(value || assigns == !inst.destination.empty(), "Invalid result");
+            require(inst.op == Operation::call || inst.memory.has_value() == memory, "Invalid memory operand");
+            if (inst.memory) {
+                const auto& m = *inst.memory;
+                require(m.addressBits == 16 || m.addressBits == 32 || m.addressBits == 64, "Invalid address width");
+                require(m.scale == 1 || m.scale == 2 || m.scale == 4 || m.scale == 8, "Invalid memory scale");
+            }
             const bool returnsValue = value && inst.destination.empty();
             require(!returnsValue || inst.bytes.empty(), "Missing register destination");
             const bool last = &inst == &block.back();

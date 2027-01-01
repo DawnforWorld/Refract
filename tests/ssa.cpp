@@ -13,8 +13,8 @@ void diamond()
     const auto a = f.entry, b = a + 11, c = a + 4, d = a + 16;
     Session s(f);
     const auto& graph = s.current().analysis->ssa;
-    const Definition phi{"eax", Origin::phi, d};
-    const Definition fromB{"eax", Origin::write, b}, fromC{"eax", Origin::write, c};
+    const Definition phi{"rax", Origin::phi, d};
+    const Definition fromB{"rax", Origin::write, b}, fromC{"rax", Origin::write, c};
     const std::vector<PhiInput> inputs{{c, EdgeKind::jump, fromC}, {b, EdgeKind::next, fromB}};
     CHECK(graph.phis.size() == 1 && graph.phis.at(phi) == inputs);
     CHECK((graph.uses.at(phi) == std::vector<Use>{{d, 0, false}}));

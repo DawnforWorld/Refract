@@ -91,7 +91,7 @@ void desktop()
     const auto entry = session.current().function->entry;
     CHECK(code->topLevelItemCount() == 7);
     auto* ssa = window.findChild<QTreeWidget*>("ssa");
-    CHECK(ssa->topLevelItemCount() == 4);
+    CHECK(ssa->findItems("φ(rax)", Qt::MatchContains, 0).size() == 1);
     code->setCurrentItem(code->topLevelItem(4));
     CHECK(value->text() == "12");
     bool clicked = false;
@@ -109,7 +109,7 @@ void desktop()
     value->setText("0x140001004");
     click("apply");
     CHECK(session.current().analysis->reachable.size() == 3 && diff->topLevelItemCount() > 3);
-    CHECK(ssa->topLevelItemCount() == 2);
+    CHECK(ssa->findItems("φ(rax)", Qt::MatchContains, 0).isEmpty());
     click("branch");
     CHECK(session.current().analysis->reachable.size() == 3);
     if (qEnvironmentVariableIsSet("REFRACT_SCREENSHOT"))

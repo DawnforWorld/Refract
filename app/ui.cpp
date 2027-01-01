@@ -215,7 +215,7 @@ void Window::setup()
     summary_ = caption({});
     summary_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     instructions->addWidget(summary_);
-    code_ = table({"地址", "原始字节", "汇编 / 输入", "低层 IR · u32", "符号 / 注释"}, "code");
+    code_ = table({"地址", "原始字节", "汇编 / 输入", "低层 IR", "符号 / 注释"}, "code");
     code_->header()->setStretchLastSection(false);
     code_->setColumnWidth(0, 108);
     code_->setColumnWidth(1, 123);

@@ -159,6 +159,66 @@ void rules()
     CHECK(s.at(original).detail != s.at(s.cursor() - 3).detail);
 }
 
+Function wideFunction(const Bytes& code)
+{
+    auto file = examplePe(Architecture::x64);
+    CHECK(code.size() < 256);
+    file[0x190] = static_cast<std::uint8_t>(code.size());
+    std::copy(code.begin(), code.end(), file.begin() + 0x200);
+    return decode(file);
+}
+
+void wideSemantics()
+{
+    const auto f = wideFunction({
+        0x48, 0xb8, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, // movabs rax, -1
+        0x89, 0xc3,                         // mov ebx, eax
+        0x48, 0x89, 0xda,                   // mov rdx, rbx
+        0x48, 0x83, 0xc0, 1,                // add rax, 1
+        0x48, 0x83, 0xfa, 0xff,             // cmp rdx, -1
+        0x75, 1, 0x90, 0xc3});
+    const auto& first = f.blocks.at(f.entry);
+    CHECK(first[0].width == 64 && first[0].args.front().value == UINT64_MAX);
+    CHECK(first[1].width == 32 && first[2].width == 64);
+    CHECK(first[4].op == Operation::compare && first[4].writesFlags && first[5].readsFlags);
+    const auto ssa = analyze(f).ssa;
+    CHECK(ssa.uses.at({"rax", Origin::write, f.entry}).size() == 2);
+    CHECK(ssa.uses.at({"rbx", Origin::write, first[1].address}).front().address == first[2].address);
+    CHECK(ssa.uses.at({"flags", Origin::write, first[4].address}).front().address == first[5].address);
+    Session s(f);
+    s.begin(0, examples().front());
+    s.finish();
+    const auto& transformed = s.current().function->blocks.at(f.entry);
+    CHECK(transformed[2].args.front().name.empty() && transformed[2].args.front().value == UINT32_MAX);
+    CHECK(transformed[3].op == Operation::assign && transformed[3].args.front().value == 0);
+    CHECK(transformed[4].op == Operation::compare && transformed[4].args[1].value == UINT64_MAX);
+    s.select(0);
+    s.edit(0, ConstantEdit{f.entry, 0, UINT64_MAX, 0x100000001ULL});
+    CHECK(Session::load(s.save()).save() == s.save());
+
+    const auto mem = wideFunction({
+        0x53,                               // push rbx
+        0x48, 0x8b, 0x44, 0x8b, 0xe0,       // mov rax, [rbx+rcx*4-32]
+        0x48, 0x89, 0x44, 0x24, 8,          // mov [rsp+8], rax
+        0x48, 0x8d, 0x4c, 0x24, 8,          // lea rcx, [rsp+8]
+        0xff, 0x15, 0, 0, 0, 0,             // call [rip]
+        0x5b, 0xc3});
+    const auto& ops = mem.blocks.at(mem.entry);
+    CHECK(ops[0].op == Operation::push && ops[5].op == Operation::pop);
+    CHECK(ops[1].op == Operation::load && ops[1].memory->displacement == -32);
+    CHECK(describe(*ops[1].memory) == "[rbx + rcx*4 - 0x20]");
+    CHECK(ops[2].op == Operation::store && ops[3].op == Operation::lea);
+    CHECK(ops[4].op == Operation::call && ops[4].memory->base == "rip");
+    CHECK(analyze(mem).ssa.uses.at({"rsp", Origin::write, mem.entry}).size() == 2);
+    Session memorySession(mem);
+    CHECK(Session::load(memorySession.save()).save() == memorySession.save());
+
+    Session call(wideFunction({0xb8, 42, 0, 0, 0, 0xe8, 0, 0, 0, 0, 0x48, 0x89, 0xc1, 0xc3}));
+    call.begin(0, examples()[0]);
+    call.finish();
+    CHECK(call.current().function->blocks.begin()->second[2].args[0].name == "rax");
+}
+
 void barriersAndFailures()
 {
     const auto plan = examples()[0];
@@ -196,6 +256,7 @@ int main()
         orderAndHistory();
         editGraphAndReplay();
         replayEdits();
+        wideSemantics();
         rules();
         barriersAndFailures();
     });

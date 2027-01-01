@@ -8,37 +8,42 @@ namespace refract {
 namespace {
 std::string review(Function& function)
 {
-    std::size_t total = 0, opaque = 0, unresolved = 0;
+    std::size_t total = 0, opaque = 0, unresolved = 0, calls = 0;
     for (const auto& [_, block] : function.blocks) {
         total += block.size();
-        for (const auto& inst : block)
+        for (const auto& inst : block) {
             opaque += inst.op == Operation::unknown;
+            calls += inst.op == Operation::call;
+        }
         for (const auto& edge : block.back().exits)
             unresolved += !edge.target;
     }
-    return std::format("{} blocks, {} instructions, {} opaque, {} unresolved exits",
-                       function.blocks.size(), total, opaque, unresolved);
+    return std::format("{} blocks, {} instructions, {} opaque, {} calls, {} unresolved exits",
+                       function.blocks.size(), total, opaque, calls, unresolved);
 }
 
 std::string propagate(Function& function)
 {
     std::size_t count = 0;
     for (auto& [_, block] : function.blocks) {
-        std::map<std::string, std::uint32_t> known;
+        std::map<std::string, std::uint64_t> known;
         for (auto& inst : block) {
-            if (inst.op == Operation::unknown)
-                known.clear();
             for (auto& arg : inst.args) {
-                if (const auto it = known.find(arg.name); it != known.end()) {
-                    arg = {{}, it->second};
+                if (const auto it = known.find(registerKey(arg.name, function.arch)); it != known.end()) {
+                    arg = {{}, truncateTo(it->second, inst.width)};
                     ++count;
                 }
             }
+            if (inst.op == Operation::unknown || inst.op == Operation::call)
+                known.clear();
+            if (inst.op == Operation::push || inst.op == Operation::pop)
+                known.erase(function.arch == Architecture::x64 ? "rsp" : "esp");
             if (!inst.destination.empty()) {
+                const auto key = registerKey(inst.destination, function.arch);
                 if (inst.op == Operation::assign && inst.args.front().name.empty())
-                    known[inst.destination] = inst.args.front().value;
+                    known[key] = inst.args.front().value;
                 else
-                    known.erase(inst.destination);
+                    known.erase(key);
             }
         }
     }
@@ -50,19 +55,20 @@ std::string fold(Function& function)
     std::size_t count = 0;
     for (auto& [_, block] : function.blocks) {
         for (auto& inst : block) {
-            if (inst.args.size() != 2 || !inst.args[0].name.empty() || !inst.args[1].name.empty())
+            if (inst.op == Operation::test || inst.op == Operation::compare || inst.args.size() != 2
+                || !inst.args[0].name.empty() || !inst.args[1].name.empty())
                 continue;
             const auto a = inst.args[0].value, b = inst.args[1].value;
-            std::uint32_t result;
+            std::uint64_t result;
             switch (inst.op) {
             case Operation::add: result = a + b; break;
             case Operation::sub: result = a - b; break;
             case Operation::bitAnd: result = a & b; break;
             case Operation::bitOr: result = a | b; break;
             case Operation::bitXor: result = a ^ b; break;
-            default: throw std::logic_error("Invalid u32 expression");
+            default: throw std::logic_error("Invalid scalar expression");
             }
-            inst.args = {{{}, result}};
+            inst.args = {{{}, truncateTo(result, inst.width)}};
             inst.op = Operation::assign;
             ++count;
         }

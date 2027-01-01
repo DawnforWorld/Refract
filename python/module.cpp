@@ -64,11 +64,17 @@ PYBIND11_MODULE(refract, m)
         .def_readonly("unresolved", &Edge::unresolved);
     py::class_<Operand>(m, "Operand")
         .def_readonly("name", &Operand::name).def_readonly("value", &Operand::value);
+    py::class_<Memory>(m, "Memory")
+        .def_readonly("segment", &Memory::segment).def_readonly("base", &Memory::base)
+        .def_readonly("index", &Memory::index).def_readonly("scale", &Memory::scale)
+        .def_readonly("displacement", &Memory::displacement).def_readonly("address_bits", &Memory::addressBits);
     py::class_<Instruction>(m, "Instruction")
         .def_readonly("address", &Instruction::address).def_readonly("assembly", &Instruction::assembly)
         .def_readonly("bytes", &Instruction::bytes).def_readonly("args", &Instruction::args)
         .def_readonly("destination", &Instruction::destination).def_readonly("exits", &Instruction::exits)
         .def_readonly("writes_flags", &Instruction::writesFlags)
+        .def_readonly("reads_flags", &Instruction::readsFlags)
+        .def_readonly("width", &Instruction::width).def_readonly("memory", &Instruction::memory)
         .def("render", &render);
     py::class_<Function>(m, "Function")
         .def_readonly("arch", &Function::arch).def_readonly("entry", &Function::entry)
@@ -119,7 +125,7 @@ PYBIND11_MODULE(refract, m)
         .def("step", &Session::step, "use_cache"_a=true)
         .def("finish", &Session::finish, "use_cache"_a=true)
         .def("edit_constant", [](Session& s, SnapshotId id, Address addr, std::size_t index,
-                                 std::uint32_t before, std::uint64_t after) {
+                                 std::uint64_t before, std::uint64_t after) {
             return s.edit(id, ConstantEdit{addr, index, before, after});
         }, "base"_a, "address"_a, "index"_a, "before"_a, "after"_a)
         .def("edit_target", [](Session& s, SnapshotId id, Address block, EdgeKind kind,

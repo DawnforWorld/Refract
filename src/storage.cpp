@@ -64,7 +64,7 @@ Edit readEdit(const Json& json)
 {
     if (json.contains("instruction"))
         return ConstantEdit{number<Address>(json.at("instruction")), number<std::size_t>(json.at("operand")),
-                            number<std::uint32_t>(json.at("before")), number<std::uint32_t>(json.at("after"))};
+                            number<Address>(json.at("before")), number<Address>(json.at("after"))};
     return TargetEdit{number<Address>(json.at("block")), static_cast<EdgeKind>(number<int>(json.at("edge"))),
                       number<Address>(json.at("before")), number<Address>(json.at("after"))};
 }
@@ -83,7 +83,12 @@ Json encodeFunction(const Function& function)
                     edge.target ? Json(*edge.target) : Json(nullptr), edge.unresolved}));
             rows.push_back({{"va", inst.address}, {"bytes", inst.bytes}, {"asm", inst.assembly},
                 {"op", static_cast<int>(inst.op)}, {"dest", inst.destination}, {"args", args},
-                {"exits", exits}, {"flags", inst.writesFlags}});
+                {"exits", exits}, {"flags", inst.writesFlags}, {"bits", inst.width}, {"readsFlags", inst.readsFlags}});
+            if (inst.memory) {
+                const auto& m = *inst.memory;
+                rows.back()["mem"] = {{"segment", m.segment}, {"base", m.base}, {"index", m.index},
+                    {"disp", m.displacement}, {"scale", m.scale}, {"bits", m.addressBits}};
+            }
         }
         blocks.push_back(std::move(rows));
     }
@@ -107,8 +112,19 @@ Function readFunction(const Json& json)
             inst.op = static_cast<Operation>(number<int>(row.at("op")));
             inst.destination = row.at("dest").get<std::string>();
             inst.writesFlags = row.at("flags").get<bool>();
+            inst.readsFlags = row.value("readsFlags", false);
+            inst.width = row.contains("bits") ? number<unsigned>(row.at("bits")) : 32u;
+            if (row.contains("mem")) {
+                const auto& m = row.at("mem");
+                const auto& disp = m.at("disp");
+                if (!disp.is_number_integer() || (disp.is_number_unsigned() && disp.get<Address>() > INT64_MAX))
+                    throw std::invalid_argument("Invalid memory displacement");
+                inst.memory = Memory{m.at("segment").get<std::string>(), m.at("base").get<std::string>(),
+                    m.at("index").get<std::string>(), disp.get<std::int64_t>(),
+                    number<unsigned>(m.at("scale")), number<unsigned>(m.at("bits"))};
+            }
             for (const auto& arg : row.at("args"))
-                inst.args.push_back({arg.at(0).get<std::string>(), number<std::uint32_t>(arg.at(1))});
+                inst.args.push_back({arg.at(0).get<std::string>(), number<Address>(arg.at(1))});
             for (const auto& e : row.at("exits")) {
                 Edge edge{static_cast<EdgeKind>(number<int>(e.at(0))), {}, e.at(2).get<std::string>()};
                 if (!e.at(1).is_null())

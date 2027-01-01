@@ -61,7 +61,7 @@ struct Registry {
 struct ConstantEdit {
     Address instruction;
     std::size_t operand;
-    std::uint32_t before;
+    std::uint64_t before;
     std::uint64_t after;
 };
 struct TargetEdit {

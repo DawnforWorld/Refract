@@ -26,7 +26,7 @@ View mapBytes(View file, const Image& image, Address va)
 
 class Decoder {
 public:
-    explicit Decoder(Architecture arch)
+    explicit Decoder(Architecture arch) : nativeWidth(arch == Architecture::x64 ? 64u : 32u)
     {
         if (cs_open(CS_ARCH_X86, arch == Architecture::x64 ? CS_MODE_64 : CS_MODE_32, &handle)
             != CS_ERR_OK)
@@ -101,6 +101,8 @@ public:
             const bool conditional = insn->id != X86_INS_JMP && insn->id != X86_INS_LJMP;
             inst.op = insn->id == X86_INS_LOOP || insn->id == X86_INS_LOOPE || insn->id == X86_INS_LOOPNE
                 ? Operation::loop : Operation::branch;
+            inst.readsFlags = conditional && insn->id != X86_INS_LOOP && insn->id != X86_INS_JCXZ
+                && insn->id != X86_INS_JECXZ && insn->id != X86_INS_JRCXZ;
             Edge target{conditional ? EdgeKind::taken : EdgeKind::jump, {}, {}};
             if (x.op_count == 1 && x.operands[0].type == X86_OP_IMM)
                 target.target = static_cast<Address>(x.operands[0].imm);
@@ -122,15 +124,77 @@ public:
     }
 
 private:
+    unsigned nativeWidth;
     csh handle{};
     cs_insn* insn{};
 
+    std::string reg(x86_reg r) const
+    {
+        const auto* name = cs_reg_name(handle, r);
+        return name ? name : "";
+    }
+
+    static bool general(const cs_x86_op& operand)
+    {
+        if (operand.type != X86_OP_REG)
+            return false;
+        const auto r = operand.reg;
+        if (operand.size == 8)
+            return r == X86_REG_RAX || r == X86_REG_RBX || r == X86_REG_RCX
+                || r == X86_REG_RDX || r == X86_REG_RSI || r == X86_REG_RDI
+                || r == X86_REG_RBP || r == X86_REG_RSP || (r >= X86_REG_R8 && r <= X86_REG_R15);
+        return operand.size == 4 && (r == X86_REG_EAX || r == X86_REG_EBX || r == X86_REG_ECX
+            || r == X86_REG_EDX || r == X86_REG_ESI || r == X86_REG_EDI
+            || r == X86_REG_EBP || r == X86_REG_ESP || (r >= X86_REG_R8D && r <= X86_REG_R15D));
+    }
+
+    Memory memory(const cs_x86& x, const cs_x86_op& operand) const
+    {
+        const auto& m = operand.mem;
+        return {reg(m.segment), reg(m.base), reg(m.index), m.disp,
+                m.index == X86_REG_INVALID ? 1u : static_cast<unsigned>(m.scale),
+                static_cast<unsigned>(x.addr_size * 8)};
+    }
+
+    Operand scalar(const cs_x86_op& op, unsigned bits) const
+    {
+        if (op.type == X86_OP_IMM)
+            return {{}, truncateTo(static_cast<Address>(op.imm), bits)};
+        return {reg(op.reg)};
+    }
+
     void lift(Instruction& inst, const cs_x86& x) const
     {
+        if (x.op_count == 1 && (insn->id == X86_INS_PUSH || insn->id == X86_INS_POP
+                                || insn->id == X86_INS_CALL)) {
+            const auto& arg = x.operands[0];
+            if (arg.size * 8u != nativeWidth)
+                return;
+            if (insn->id == X86_INS_CALL && arg.type == X86_OP_MEM) {
+                inst.memory = memory(x, arg);
+                inst.op = Operation::call;
+            } else if (insn->id == X86_INS_POP) {
+                if (!general(arg) || arg.reg == X86_REG_RSP || arg.reg == X86_REG_ESP)
+                    return;
+                inst.destination = reg(arg.reg);
+                inst.op = Operation::pop;
+            } else {
+                if (!general(arg) && arg.type != X86_OP_IMM)
+                    return;
+                inst.op = insn->id == X86_INS_PUSH ? Operation::push : Operation::call;
+                inst.args.push_back(scalar(arg, nativeWidth));
+            }
+            inst.width = nativeWidth;
+            return;
+        }
         Operation op;
         switch (insn->id) {
         case X86_INS_NOP: inst.op = Operation::nop; return;
+        case X86_INS_MOVABS:
         case X86_INS_MOV: op = Operation::assign; break;
+        case X86_INS_LEA: op = Operation::lea; break;
+        case X86_INS_CMP: op = Operation::compare; break;
+        case X86_INS_TEST: op = Operation::test; break;
         case X86_INS_ADD: op = Operation::add; break;
         case X86_INS_SUB: op = Operation::sub; break;
         case X86_INS_AND: op = Operation::bitAnd; break;
@@ -138,31 +202,43 @@ private:
         case X86_INS_XOR: op = Operation::bitXor; break;
         default: return;
         }
-        const auto gpr = [](const cs_x86_op& operand) {
-            if (operand.type != X86_OP_REG || operand.size != 4)
-                return false;
-            const auto r = operand.reg;
-            return r == X86_REG_EAX || r == X86_REG_EBX || r == X86_REG_ECX
-                || r == X86_REG_EDX || r == X86_REG_ESI || r == X86_REG_EDI
-                || r == X86_REG_EBP || r == X86_REG_ESP || (r >= X86_REG_R8D && r <= X86_REG_R15D);
-        };
-        if (x.op_count != 2 || !gpr(x.operands[0]))
+        if (x.op_count != 2)
             return;
+        const auto& dst = x.operands[0];
         const auto& src = x.operands[1];
-        Operand rhs;
-        if (gpr(src))
-            rhs.name = cs_reg_name(handle, src.reg);
-        else if (src.type == X86_OP_IMM)
-            rhs.value = static_cast<std::uint32_t>(src.imm);
-        else
+        const unsigned bits = dst.size * 8;
+        if (bits != 32 && bits != 64)
             return;
+        const bool scalarSource = src.type == X86_OP_IMM || (general(src) && src.size == dst.size);
+        if (op == Operation::assign && dst.type == X86_OP_MEM && scalarSource) {
+            inst.memory = memory(x, dst);
+            inst.width = bits;
+            inst.op = Operation::store;
+            inst.args.push_back(scalar(src, bits));
+            return;
+        }
+        if (!general(dst))
+            return;
+        if ((op == Operation::assign || op == Operation::lea) && src.type == X86_OP_MEM) {
+            inst.memory = memory(x, src);
+            inst.width = bits;
+            inst.op = op == Operation::lea ? Operation::lea : Operation::load;
+            if (op == Operation::lea)
+                inst.memory->segment.clear();
+            inst.destination = reg(dst.reg);
+            return;
+        }
+        if (!scalarSource || op == Operation::lea)
+            return;
+        inst.width = bits;
         inst.op = op;
-        inst.destination = cs_reg_name(handle, x.operands[0].reg);
+        if (op != Operation::compare && op != Operation::test)
+            inst.destination = reg(dst.reg);
         if (op != Operation::assign) {
-            inst.args.push_back({inst.destination});
+            inst.args.push_back(scalar(dst, bits));
             inst.writesFlags = true;
         }
-        inst.args.push_back(rhs);
+        inst.args.push_back(scalar(src, bits));
     }
 };
 } // namespace
