@@ -44,8 +44,11 @@ void update(Facts& known, const Instruction& inst, Architecture arch)
 {
     if (inst.op == Operation::unknown || inst.op == Operation::call || inst.op == Operation::loop)
         known.clear();
-    if (inst.op == Operation::push || inst.op == Operation::pop)
+    if (inst.op == Operation::push || inst.op == Operation::pop || inst.op == Operation::pushFlags
+        || inst.op == Operation::popFlags || inst.op == Operation::leave)
         known.erase(arch == Architecture::x64 ? "rsp" : "esp");
+    if (inst.op == Operation::leave)
+        known.erase(arch == Architecture::x64 ? "rbp" : "ebp");
     if (inst.destination.empty())
         return;
     const auto key = registerKey(inst.destination, arch);
@@ -79,29 +82,15 @@ std::string propagate(Function& function)
 
 bool foldValue(Instruction& inst)
 {
-    if ((inst.op == Operation::zeroExtend || inst.op == Operation::signExtend)
-        && !inst.memory && inst.args.front().name.empty()) {
-        auto& value = inst.args.front().value;
-        if (inst.op == Operation::signExtend && (value & (Address{1} << (inst.sourceWidth - 1))))
-            value |= ~truncateTo(UINT64_MAX, inst.sourceWidth);
-        value = truncateTo(value, inst.width);
-        inst.sourceWidth = 0;
-        inst.op = Operation::assign;
-        return true;
-    }
-    if (inst.args.size() != 2 || !inst.args[0].name.empty() || !inst.args[1].name.empty())
+    if (inst.memory || inst.args.empty() || inst.op == Operation::assign
+        || std::ranges::any_of(inst.args, [](const Operand& arg) { return !arg.name.empty(); }))
         return false;
-    const auto a = inst.args[0].value, b = inst.args[1].value;
-    std::uint64_t result;
-    switch (inst.op) {
-    case Operation::add: result = a + b; break;
-    case Operation::sub: result = a - b; break;
-    case Operation::bitAnd: result = a & b; break;
-    case Operation::bitOr: result = a | b; break;
-    case Operation::bitXor: result = a ^ b; break;
-    default: return false;
-    }
-    inst.args = {{{}, truncateTo(result, inst.width)}};
+    const auto result = evaluateScalar(inst.op, inst.width, inst.args[0].value,
+        inst.args.size() > 1 ? inst.args[1].value : 0, inst.sourceWidth);
+    if (!result)
+        return false;
+    inst.args = {{{}, *result}};
+    inst.sourceWidth = 0;
     inst.op = Operation::assign;
     return true;
 }

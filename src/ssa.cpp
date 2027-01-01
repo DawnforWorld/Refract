@@ -34,10 +34,17 @@ Effects effects(const Instruction& inst, Architecture arch)
             result.reads.push_back(key); // the rest of the physical register survives
         result.writes.insert(key);
     }
-    if (inst.op == Operation::push || inst.op == Operation::pop) {
+    if (inst.op == Operation::push || inst.op == Operation::pop
+        || inst.op == Operation::pushFlags || inst.op == Operation::popFlags) {
         const auto sp = arch == Architecture::x64 ? "rsp" : "esp";
         result.reads.emplace_back(sp);
         result.writes.insert(sp);
+    }
+    if (inst.op == Operation::leave) {
+        const auto bp = arch == Architecture::x64 ? "rbp" : "ebp";
+        result.reads.emplace_back(bp);
+        result.writes.insert(bp);
+        result.writes.emplace(arch == Architecture::x64 ? "rsp" : "esp");
     }
     if (inst.op == Operation::loop) {
         const auto counter = arch == Architecture::x64 ? "rcx" : "ecx";

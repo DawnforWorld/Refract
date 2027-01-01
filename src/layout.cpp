@@ -104,6 +104,7 @@ Sources sources(const Function& f, const Ssa& ssa, const Layout& layout, Reads& 
 
 std::string access(const Instruction& inst)
 {
+    if (memoryUpdate(inst)) return "read/write";
     if (inst.op == Operation::store) return "write";
     if (inst.op == Operation::lea) return "address";
     return "read";

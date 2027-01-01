@@ -198,14 +198,35 @@ private:
 
     void lift(Instruction& inst, const cs_x86& x) const
     {
+        if (insn->id == X86_INS_PUSHFQ || insn->id == X86_INS_PUSHFD
+            || insn->id == X86_INS_POPFQ || insn->id == X86_INS_POPFD) {
+            const bool push = insn->id == X86_INS_PUSHFQ || insn->id == X86_INS_PUSHFD;
+            inst.op = push ? Operation::pushFlags : Operation::popFlags;
+            inst.width = nativeWidth;
+            inst.readsFlags = push;
+            inst.writesFlags = !push;
+            return;
+        }
+        if (insn->id == X86_INS_LEAVE && !x.prefix[2] && !x.prefix[3]) {
+            inst.op = Operation::leave;
+            inst.width = nativeWidth;
+            return;
+        }
+        if (x.op_count == 1 && general(x.operands[0]) && insn->id == X86_INS_NOT) {
+            inst.op = Operation::bitNot;
+            inst.width = x.operands[0].size * 8u;
+            inst.destination = reg(x.operands[0].reg);
+            inst.args.push_back({inst.destination});
+            return;
+        }
         if (x.op_count == 1 && (insn->id == X86_INS_PUSH || insn->id == X86_INS_POP
                                 || insn->id == X86_INS_CALL)) {
             const auto& arg = x.operands[0];
             if (arg.size * 8u != nativeWidth)
                 return;
-            if (insn->id == X86_INS_CALL && arg.type == X86_OP_MEM) {
+            if ((insn->id == X86_INS_CALL || insn->id == X86_INS_PUSH) && arg.type == X86_OP_MEM) {
                 inst.memory = memory(x, arg);
-                inst.op = Operation::call;
+                inst.op = insn->id == X86_INS_CALL ? Operation::call : Operation::push;
             } else if (insn->id == X86_INS_POP) {
                 if (!general(arg) || arg.reg == X86_REG_RSP || arg.reg == X86_REG_ESP)
                     return;
@@ -236,6 +257,10 @@ private:
         case X86_INS_AND: op = Operation::bitAnd; break;
         case X86_INS_OR: op = Operation::bitOr; break;
         case X86_INS_XOR: op = Operation::bitXor; break;
+        case X86_INS_SHL:
+        case X86_INS_SAL: op = Operation::shl; break;
+        case X86_INS_SHR: op = Operation::shr; break;
+        case X86_INS_SAR: op = Operation::sar; break;
         default: return;
         }
         if (x.op_count != 2)
@@ -260,12 +285,18 @@ private:
             return;
         }
         const bool scalarSource = src.type == X86_OP_IMM || (general(src) && src.size == dst.size);
-        if ((op == Operation::compare || op == Operation::test)
-            && ((dst.type == X86_OP_MEM && scalarSource) || (general(dst) && src.type == X86_OP_MEM))) {
+        const bool shift = op == Operation::shl || op == Operation::shr || op == Operation::sar;
+        if (shift && (!general(dst) || src.type != X86_OP_IMM))
+            return;
+        if (op != Operation::assign && op != Operation::lea
+            && ((dst.type == X86_OP_MEM && scalarSource)
+                || (general(dst) && src.type == X86_OP_MEM && src.size == dst.size))) {
             inst.op = op;
             inst.width = bits;
             inst.writesFlags = true;
             inst.memoryRhs = src.type == X86_OP_MEM;
+            if (inst.memoryRhs && op != Operation::compare && op != Operation::test)
+                inst.destination = reg(dst.reg);
             inst.memory = memory(x, inst.memoryRhs ? src : dst);
             inst.args.push_back(scalar(inst.memoryRhs ? dst : src, bits));
             return;

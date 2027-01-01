@@ -19,7 +19,8 @@ enum class EdgeKind { taken, fallthrough, jump, next };
 enum class Condition { none, jo, jno, jb, jae, je, jne, jbe, ja, js, jns, jp, jnp, jl, jge, jle, jg };
 enum class Operation {
     unknown, assign, add, sub, bitAnd, bitOr, bitXor, branch, ret, nop, loop,
-    load, store, lea, push, pop, call, compare, test, zeroExtend, signExtend
+    load, store, lea, push, pop, call, compare, test, zeroExtend, signExtend,
+    pushFlags, popFlags, leave, bitNot, shl, shr, sar
 };
 
 // An empty name denotes a literal. A register read always refers to the pre-state.
@@ -111,6 +112,9 @@ std::string describe(const Definition& definition);
 std::string describe(const Memory& memory);
 std::string registerKey(const std::string& name, Architecture arch);
 std::uint64_t truncateTo(std::uint64_t value, unsigned width);
+std::optional<std::uint64_t> evaluateScalar(Operation op, unsigned bits, std::uint64_t a,
+                                            std::uint64_t b = 0, unsigned sourceBits = 0);
+bool memoryUpdate(const Instruction& inst);
 unsigned registerShift(const std::string& name);
 std::string render(const Instruction& inst, Architecture arch);
 void validate(const Function& function);

@@ -76,7 +76,8 @@ void Window::refreshFields()
                                               : "." + str(item.field);
         const auto role = str(item.structure) + field;
         fieldLabels_[item.instruction] = role;
-        const auto operation = item.access == "read" ? "读" : item.access == "write" ? "写" : "地址";
+        const auto operation = item.access == "read" ? "读" : item.access == "write" ? "写"
+            : item.access == "read/write" ? "读写" : "地址";
         QStringList consumers;
         for (auto va : item.consumers)
             consumers << str(hex(va));

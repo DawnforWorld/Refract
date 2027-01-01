@@ -248,6 +248,30 @@ void narrowSemantics()
     CHECK(unknown.current().function->blocks.begin()->second[1].args.front().name == "rax");
 }
 
+void memoryArithmetic()
+{
+    const auto f = wideFunction({0x9c, 0xff, 0x74, 0x24, 8, 0x9d,
+        0x83, 0x44, 0x24, 8, 4, 0x03, 0x44, 0x24, 8,
+        0xb8, 0x80, 0, 0, 0, 0xf6, 0xd0, 0xc0, 0xe8, 0x22, 0xc9, 0xc3});
+    const auto& code = f.blocks.at(f.entry);
+    CHECK(code[0].op == Operation::pushFlags && code[0].readsFlags);
+    CHECK(code[1].op == Operation::push && code[1].memory && code[1].args.empty());
+    CHECK(code[2].op == Operation::popFlags && code[2].writesFlags);
+    CHECK(memoryUpdate(code[3]) && !memoryUpdate(code[4]) && code[4].memoryRhs);
+    CHECK(render(code[3], f.arch).starts_with("store32[rsp + 0x8] = load32[rsp + 0x8] + 4"));
+    CHECK(render(code[4], f.arch).starts_with("eax:u32 = eax + load32[rsp + 0x8]"));
+    CHECK(code[6].op == Operation::bitNot && code[7].op == Operation::shr && code[8].op == Operation::leave);
+    CHECK(evaluateScalar(Operation::sar, 8, 0x80, 9) == 255);
+    CHECK(evaluateScalar(Operation::sar, 64, 1ULL << 63, 63) == UINT64_MAX);
+    CHECK(evaluateScalar(Operation::shl, 32, 1, 36) == 16);
+    Session s(f);
+    s.begin(0, nativeProfile());
+    s.finish();
+    const auto& out = s.current().function->blocks.at(f.entry);
+    CHECK(out[7].op == Operation::assign && out[7].args[0].value == 31);
+    CHECK(Session::load(s.save()).save() == s.save());
+}
+
 void nativeFlow()
 {
     auto plan = nativeProfile();
@@ -359,6 +383,7 @@ int main()
         replayEdits();
         wideSemantics();
         narrowSemantics();
+        memoryArithmetic();
         nativeFlow();
         nativeConditions();
         rules();

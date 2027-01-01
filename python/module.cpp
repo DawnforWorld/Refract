@@ -95,7 +95,10 @@ PYBIND11_MODULE(refract, m)
         .value("load", Operation::load).value("store", Operation::store).value("lea", Operation::lea)
         .value("push", Operation::push).value("pop", Operation::pop).value("call", Operation::call)
         .value("compare", Operation::compare).value("test", Operation::test)
-        .value("zero_extend", Operation::zeroExtend).value("sign_extend", Operation::signExtend);
+        .value("zero_extend", Operation::zeroExtend).value("sign_extend", Operation::signExtend)
+        .value("push_flags", Operation::pushFlags).value("pop_flags", Operation::popFlags)
+        .value("leave", Operation::leave).value("bit_not", Operation::bitNot)
+        .value("shl", Operation::shl).value("shr", Operation::shr).value("sar", Operation::sar);
     py::class_<Instruction>(m, "Instruction")
         .def_readonly("op", &Instruction::op)
         .def_readonly("condition", &Instruction::condition)

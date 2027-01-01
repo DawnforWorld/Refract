@@ -23,6 +23,40 @@ unsigned registerShift(const std::string& name)
     return name == "ah" || name == "bh" || name == "ch" || name == "dh" ? 8u : 0u;
 }
 
+std::optional<std::uint64_t> evaluateScalar(Operation op, unsigned bits, std::uint64_t a,
+                                            std::uint64_t b, unsigned sourceBits)
+{
+    const auto shift = b & (bits == 64 ? 63u : 31u);
+    const auto mask = truncateTo(UINT64_MAX, bits);
+    a &= mask;
+    switch (op) {
+    case Operation::assign: return a;
+    case Operation::zeroExtend: return truncateTo(a, sourceBits);
+    case Operation::signExtend: {
+        const auto low = truncateTo(a, sourceBits);
+        const auto sign = Address{1} << (sourceBits - 1);
+        return ((low ^ sign) - sign) & mask;
+    }
+    case Operation::bitNot: return ~a & mask;
+    case Operation::add: return (a + b) & mask;
+    case Operation::sub: return (a - b) & mask;
+    case Operation::bitAnd: return a & b;
+    case Operation::bitOr: return (a | b) & mask;
+    case Operation::bitXor: return (a ^ b) & mask;
+    case Operation::shl: return (a << shift) & mask;
+    case Operation::shr: return a >> shift;
+    case Operation::sar:
+        return (a & (Address{1} << (bits - 1))) ? (a >> shift) | (mask ^ (mask >> shift)) : a >> shift;
+    default: return {};
+    }
+}
+
+bool memoryUpdate(const Instruction& inst)
+{
+    return inst.memory && !inst.memoryRhs && (inst.op == Operation::add || inst.op == Operation::sub
+        || inst.op == Operation::bitAnd || inst.op == Operation::bitOr || inst.op == Operation::bitXor);
+}
+
 std::string registerKey(const std::string& name, Architecture arch)
 {
     if (name.empty())
@@ -91,6 +125,9 @@ std::string symbol(Operation op)
     case Operation::bitAnd: return " & ";
     case Operation::bitOr: return " | ";
     case Operation::bitXor: return " ^ ";
+    case Operation::shl: return " << ";
+    case Operation::shr: return " >>u ";
+    case Operation::sar: return " >>s ";
     default: return {};
     }
 }
@@ -122,7 +159,12 @@ std::string render(const Instruction& inst, Architecture arch)
     case Operation::store: text = "store" + width + mem + " = " + show(inst.args.at(0)); break;
     case Operation::lea: text = inst.destination + ":u" + width + " = addr" + mem; break;
     case Operation::push:
-        text = std::format("push{}({}, {})", width, sp, show(inst.args.at(0)));
+        text = std::format("push{}({}, {})", width, sp, inst.memory ? "load" + width + mem : show(inst.args.at(0)));
+        break;
+    case Operation::pushFlags: text = std::format("push{}({}, flags image)", width, sp); break;
+    case Operation::popFlags: text = std::format("flags = restore(pop{}({})) [partial]", width, sp); break;
+    case Operation::leave:
+        text = arch == Architecture::x64 ? "rsp = rbp, rbp = pop64(rsp)" : "esp = ebp, ebp = pop32(esp)";
         break;
     case Operation::pop: text = std::format("{} = pop{}({})", inst.destination, width, sp); break;
     case Operation::call:
@@ -143,9 +185,18 @@ std::string render(const Instruction& inst, Architecture arch)
         break;
     default: {
         auto expr = show(inst.args.front());
-        if (inst.args.size() == 2)
+        if (inst.op == Operation::bitNot)
+            expr = "~" + expr;
+        else if (inst.memory) {
+            const auto read = "load" + width + mem;
+            expr = inst.memoryRhs ? expr + symbol(inst.op) + read : read + symbol(inst.op) + expr;
+        } else if (inst.op == Operation::shl || inst.op == Operation::shr || inst.op == Operation::sar)
+            expr += symbol(inst.op) + "(" + show(inst.args[1]) + (inst.width == 64 ? " & 63)" : " & 31)");
+        else if (inst.args.size() == 2)
             expr += symbol(inst.op) + show(inst.args[1]);
-        if (inst.destination.empty()) {
+        if (memoryUpdate(inst)) {
+            text = "store" + width + mem + " = " + expr + "  flags = ?";
+        } else if (inst.destination.empty()) {
             text = "return " + expr;
         } else {
             text = inst.destination + ":u" + width + " = " + expr;
@@ -185,7 +236,7 @@ void validate(const Function& function)
         for (const auto& inst : block) {
             require(ids.insert(inst.address).second && ids.size() <= 4096, "Invalid instruction ID/count");
             require(inst.bytes.size() <= 15, "Invalid instruction size");
-            require(inst.op >= Operation::unknown && inst.op <= Operation::signExtend, "Invalid opcode");
+            require(inst.op >= Operation::unknown && inst.op <= Operation::sar, "Invalid opcode");
             const bool conditional = inst.condition != Condition::none;
             require(!conditional || (inst.condition >= Condition::jo && inst.condition <= Condition::jg
                     && inst.op == Operation::branch && inst.readsFlags), "Invalid condition");
@@ -201,18 +252,21 @@ void validate(const Function& function)
                 require(arg.value == truncateTo(arg.value, extends ? inst.sourceWidth : inst.width),
                         "Literal exceeds operand width");
             const bool binary = !symbol(inst.op).empty();
-            const bool value = binary || inst.op == Operation::assign;
+            const bool value = (binary && !inst.memory) || inst.op == Operation::assign;
+            const bool shift = inst.op == Operation::shl || inst.op == Operation::shr || inst.op == Operation::sar;
             const bool compare = inst.op == Operation::compare || inst.op == Operation::test;
             const bool memory = inst.op == Operation::load || inst.op == Operation::lea || inst.op == Operation::store;
-            const bool unary = inst.op == Operation::store || inst.op == Operation::push
-                || ((inst.op == Operation::call || extends) && !inst.memory) || (compare && inst.memory);
-            const bool assigns = extends || inst.op == Operation::load || inst.op == Operation::lea || inst.op == Operation::pop;
-            require(inst.args.size() == (binary || (compare && !inst.memory) ? 2u : value || unary ? 1u : 0u),
+            const bool flexible = inst.op == Operation::push || inst.op == Operation::call || extends;
+            const bool unary = inst.op == Operation::store || inst.op == Operation::bitNot
+                || (flexible && !inst.memory) || ((compare || binary) && inst.memory);
+            const bool assigns = extends || inst.op == Operation::load || inst.op == Operation::lea || inst.op == Operation::pop
+                || inst.op == Operation::bitNot || (binary && inst.memoryRhs);
+            require(inst.args.size() == ((binary || compare) && !inst.memory ? 2u : value || unary ? 1u : 0u),
                     "Invalid operand count");
             require(value || assigns == !inst.destination.empty(), "Invalid result");
-            require(extends || compare || inst.op == Operation::call || inst.memory.has_value() == memory,
+            require(flexible || compare || (binary && !shift) || inst.memory.has_value() == memory,
                     "Invalid memory operand");
-            require(!inst.memoryRhs || (inst.memory && compare), "Invalid memory side");
+            require(!inst.memoryRhs || (inst.memory && (compare || binary)), "Invalid memory side");
             if (inst.memory) {
                 const auto& m = *inst.memory;
                 require(m.addressBits == 16 || m.addressBits == 32 || m.addressBits == 64, "Invalid address width");
