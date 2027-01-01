@@ -33,6 +33,7 @@ void bindWorkspace(py::module_& m)
     py::class_<ScanProgress>(m, "ScanProgress")
         .def_readonly("scanned", &ScanProgress::scanned).def_readonly("pending", &ScanProgress::pending)
         .def_readonly("instructions", &ScanProgress::instructions).def_readonly("failed", &ScanProgress::failed)
+        .def_readonly("truncated", &ScanProgress::truncated)
         .def_readonly("limited", &ScanProgress::limited);
     py::class_<Field>(m, "Field")
         .def_readonly("offset", &Field::offset).def_readonly("type", &Field::type)

@@ -72,6 +72,24 @@ void modules()
     CHECK(!partial.imports().empty());
     CHECK(partial.open(image.entry).entry == image.entry);
 
+    auto longFile = examplePe(Architecture::x86);
+    longFile.resize(0xa00);
+    for (auto offset : {0x180, 0x188}) {
+        longFile[offset] = 0;
+        longFile[offset + 1] = 8;
+    }
+    for (int i = 0; i < 600; ++i) {
+        longFile[0x200 + i * 2] = 0x75;
+        longFile[0x201 + i * 2] = 0;
+    }
+    longFile[0x200 + 1200] = 0xc3;
+    Module large(std::move(longFile));
+    const auto prefix = large.open(large.image().entry);
+    CHECK(large.progress().truncated == 1 && prefix.blocks.size() == 512);
+    CHECK(prefix.blocks.rbegin()->second.back().exits[0].unresolved.ends_with("block limit"));
+    CHECK(large.references().size() == 512);
+    CHECK(analyze(prefix).reachable.size() == 512);
+
     for (const auto arch : {Architecture::x86, Architecture::x64}) {
         auto fixture = examplePe(arch);
         const Bytes code{0xe8, 2, 0, 0, 0, 0xc3, 0x90, 0xc3};

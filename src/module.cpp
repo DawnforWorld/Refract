@@ -263,9 +263,15 @@ Function Module::collect(Address va)
     auto f = decodeFunction(file_, image_, va, end, &refs);
     if (!indexed_.insert(va).second)
         return f;
-    for (const auto& [_, block] : f.blocks)
+    bool partial = false;
+    for (const auto& [_, block] : f.blocks) {
         for (const auto& inst : block)
             owner_.try_emplace(inst.address, va);
+        for (const auto& exit : block.back().exits)
+            partial |= exit.unresolved.ends_with(" limit");
+    }
+    if (partial && ++truncated_ <= 10)
+        diagnostics_.push_back(hex(va) + " truncated at analysis limit");
     for (const auto& ref : refs) {
         if (ref.kind == ReferenceKind::call && ref.to != ref.from + 5)
             seed(ref.to, "Call");
@@ -287,7 +293,7 @@ Function Module::open(Address va)
 
 ScanProgress Module::progress() const
 {
-    return {indexed_.size(), pending_.size(), owner_.size(), failed_, limited_};
+    return {indexed_.size(), pending_.size(), owner_.size(), failed_, truncated_, limited_};
 }
 
 ScanProgress Module::scan(std::size_t batch)

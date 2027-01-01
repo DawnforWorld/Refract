@@ -235,6 +235,10 @@ void ModuleBrowser::refreshList()
     const auto label = state.limited ? "已达上限" : state.pending ? "索引中" : "索引完成";
     status_->setText(QString(" %1 项  ·  %2  ·  %3 个引用")
         .arg(model_->rowCount()).arg(label).arg(module_->references().size()));
+    if (!module_->diagnostics().empty())
+        status_->setText(QString("⚠ %1 截断  %2 失败 · ").arg(state.truncated).arg(state.failed) + status_->text());
+    if (state.pending && !state.limited && !timer_->isActive())
+        timer_->start();
     QStringList issues;
     for (const auto& d : module_->diagnostics())
         issues << str(d);

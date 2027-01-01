@@ -245,8 +245,6 @@ Function decodeFunction(View file, const Image& image, Address entry,
             }
         }
     }
-    if (leaders.size() > 512)
-        throw std::invalid_argument("Too many blocks for a single function (limit 512)");
     Function function{image.arch, entry, {}};
     for (const auto leader : leaders) {
         auto& block = function.blocks[leader];
@@ -259,6 +257,32 @@ Function decodeFunction(View file, const Image& image, Address entry,
             pc = *inst.exits[0].target;
             inst.exits.clear();
         }
+    }
+    if (function.blocks.size() > 512) {
+        // Keep a connected BFS prefix. Never leave an edge pointing at a
+        // discarded block or report a reference from a discarded instruction.
+        std::set<Address> keep{entry}, sites;
+        std::deque<Address> queue{entry};
+        while (!queue.empty()) {
+            auto& block = function.blocks.at(queue.front());
+            queue.pop_front();
+            for (const auto& inst : block)
+                sites.insert(inst.address);
+            for (auto& edge : block.back().exits) {
+                if (!edge.target || keep.contains(*edge.target))
+                    continue;
+                if (keep.size() == 512) {
+                    edge.unresolved = hex(*edge.target) + " - block limit";
+                    edge.target.reset();
+                } else {
+                    queue.push_back(*edge.target);
+                    keep.insert(*edge.target);
+                }
+            }
+        }
+        std::erase_if(function.blocks, [&](const auto& pair) { return !keep.contains(pair.first); });
+        if (references)
+            std::erase_if(*references, [&](const auto& ref) { return !sites.contains(ref.from); });
     }
     validate(function);
     return function;

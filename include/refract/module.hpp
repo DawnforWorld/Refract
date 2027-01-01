@@ -35,7 +35,7 @@ struct Field {
 };
 
 struct ScanProgress {
-    std::size_t scanned{}, pending{}, instructions{}, failed{};
+    std::size_t scanned{}, pending{}, instructions{}, failed{}, truncated{};
     bool limited{};
 };
 
@@ -82,7 +82,7 @@ private:
     std::map<Address, Address> owner_;
     std::deque<Address> pending_;
     std::set<Address> indexed_;
-    std::size_t failed_{};
+    std::size_t failed_{}, truncated_{};
     bool limited_{};
     void loadDirectory(unsigned index);
     void seed(Address va, const std::string& source, std::string name = {}, std::optional<Address> end = {});
