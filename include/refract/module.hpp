@@ -3,6 +3,7 @@
 #include <refract/model.hpp>
 
 #include <deque>
+#include <memory>
 #include <string_view>
 
 namespace refract {
@@ -37,6 +38,16 @@ struct Field {
 struct LibrarySymbol {
     std::string name, prototype, library, version;
     bool operator==(const LibrarySymbol&) const = default;
+};
+
+struct Layout;
+struct Snapshot;
+struct FieldAccess {
+    Address instruction;
+    std::string access, object, structure, field, type, source;
+    std::int64_t offset;
+    unsigned bits;
+    std::vector<Address> consumers;
 };
 
 struct ScanProgress {
@@ -75,6 +86,11 @@ public:
     const std::vector<LibrarySymbol>& candidates(Address entry) const;
     std::size_t signatureLength(Address entry) const;
     bool usesSignature(Address entry) const;
+    std::string layout() const;
+    std::string layoutTemplate() const;
+    void setLayout(std::string_view json);
+    void clearLayout() { layout_.reset(); }
+    std::vector<FieldAccess> fieldAccesses(const Snapshot& snapshot) const;
     std::vector<Reference> incoming(Address va) const;
     std::vector<Reference> outgoing(Address function) const;
     std::optional<Address> containing(Address va) const;
@@ -85,6 +101,7 @@ public:
 private:
     Bytes file_;
     Image image_;
+    std::shared_ptr<const Layout> layout_;
     std::map<Address, Symbol> functions_;
     std::map<Address, Import> imports_;
     std::map<Address, std::string> names_, comments_;

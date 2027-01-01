@@ -4,12 +4,14 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDialogButtonBox>
 #include <QFile>
 #include <QGraphicsItem>
 #include <QGraphicsView>
 #include <QInputDialog>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QTableView>
 #include <QTimer>
@@ -273,6 +275,37 @@ void desktop()
     auto* kind = window.findChild<QComboBox*>("symbolKind");
     kind->setCurrentText("库候选");
     CHECK(symbols->model()->rowCount() == 1);
+
+    auto typed = bytes;
+    const Bytes read{0x8b, 0x41, 4, 0x83, 0xf8, 1, 0xc3};
+    std::copy(read.begin(), read.end(), typed.begin() + 0x200);
+    QFile input(dir.filePath("fields.exe"));
+    CHECK(input.open(QIODevice::WriteOnly));
+    input.write(reinterpret_cast<const char*>(typed.data()), typed.size());
+    input.close();
+    window.open(input.fileName());
+    QTimer::singleShot(0, [] {
+        auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        if (dialog && dialog->findChild<QPlainTextEdit*>("layoutText")) {
+            dialog->findChild<QPlainTextEdit*>("layoutText")->setPlainText(R"({
+                "schemaVersion":1,"platform":"windows","arch":"x64","mode":"unknown",
+                "source":"Inventory","version":"1","types":{"Item":[
+                {"offset":4,"bits":32,"type":"unsigned","name":"quantity"}]},
+                "bindings":[{"functionRva":4096,"input":"rcx","structure":"Item","id":"item"}]})");
+            dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        }
+    });
+    click("editLayout");
+    auto* fields = window.findChild<QTreeWidget*>("accesses");
+    CHECK(fields->topLevelItemCount() == 1);
+    CHECK(code->topLevelItem(0)->text(4) == "Item.quantity");
+    fields->itemActivated(fields->topLevelItem(0), 4);
+    CHECK(code->currentItem() == code->topLevelItem(1));
+    window.saveAs(stored);
+    window.open(stored);
+    CHECK(fields->topLevelItemCount() == 1 && fields->topLevelItem(0)->text(5).contains("Inventory"));
+    click("clearLayout");
+    CHECK(fields->topLevelItemCount() == 0 && code->topLevelItem(0)->text(4).isEmpty());
 }
 } // namespace
 

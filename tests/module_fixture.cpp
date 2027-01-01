@@ -3,6 +3,16 @@
 
 extern "C" unsigned weighted_total(unsigned, unsigned);
 
+struct InventoryItem {
+    unsigned code;
+    unsigned quantity;
+};
+
+extern "C" __declspec(dllexport) unsigned item_count(const InventoryItem* item)
+{
+    return item->quantity;
+}
+
 extern "C" __declspec(dllexport) unsigned shipping_cost(unsigned quantity)
 {
     return weighted_total(quantity, 4) + 7;

@@ -60,6 +60,39 @@ void Window::refreshSsa()
     }
 }
 
+void Window::refreshFields()
+{
+    fieldLabels_.clear();
+    accesses_->clear();
+    const auto* module = workspace_.module();
+    if (!module)
+        return;
+    const auto accesses = module->fieldAccesses(session_.current());
+    layoutInfo_->setText(QString("%1  ·  %2 处静态访问  ·  #%3")
+        .arg(module->layout().empty() ? "PE 文件头" : "PE 文件头 + 项目配置")
+        .arg(accesses.size()).arg(session_.cursor()));
+    for (const auto& item : accesses) {
+        const auto field = item.field.empty() ? QString(" + (%1) · 未确定").arg(item.offset)
+                                              : "." + str(item.field);
+        const auto role = str(item.structure) + field;
+        fieldLabels_[item.instruction] = role;
+        const auto operation = item.access == "read" ? "读" : item.access == "write" ? "写" : "地址";
+        QStringList consumers;
+        for (auto va : item.consumers)
+            consumers << str(hex(va));
+        auto* row = new QTreeWidgetItem(accesses_, {str(hex(item.instruction)),
+            QString(operation) + (item.bits ? QString::number(item.bits) : QString{}),
+            str(item.object) + " / " + role, str(item.type), consumers.mid(0, 3).join("  ")
+            + (consumers.size() > 3 ? " …" : ""), str(item.source)});
+        row->setData(0, Qt::UserRole, tag(item.instruction));
+        if (!item.consumers.empty())
+            row->setData(4, Qt::UserRole, tag(item.consumers.front()));
+        row->setToolTip(4, consumers.join("\n"));
+        row->setToolTip(5, str(item.source));
+        row->setForeground(2, QColor(item.field.empty() ? "#efbc78" : "#80dccd"));
+    }
+}
+
 void Window::refreshCode()
 {
     const auto& snap = session_.current();
@@ -90,6 +123,7 @@ void Window::refreshCode()
             rows_[inst.address] = item;
         }
     }
+    refreshFields();
     updateSymbols();
     code_->setCurrentItem(rows_.at(prior));
     code_->scrollToItem(code_->currentItem());

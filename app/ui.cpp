@@ -328,6 +328,7 @@ void Window::setup()
     differences_->header()->setSectionResizeMode(2, QHeaderView::Stretch);
     tabs_->addTab(differences_, "版本对比");
     browser_->setupTabs(tabs_);
+    setupLayout();
     setupSignatures();
     report_ = new QPlainTextEdit;
     report_->setReadOnly(true);

@@ -1,6 +1,39 @@
 # 平台语义与自动命名
 
-已提供 PE 文件结构、人工名称、[静态库精确签名](signatures.md)和候选原型。下文的通用平台配置、值类型与行为识别仍属设计目标。
+已提供 PE 文件结构、人工名称、[静态库精确签名](signatures.md)、候选原型及下述字段访问识别。后文的通用类型推断、运行时对象与行为判断仍属设计目标。
+
+## 当前可用的字段访问
+
+底部“字段访问”列出当前快照可达块中的读、写和取地址操作。双击行定位指令，双击“直接使用”列定位第一个使用点。字段名同步显示在代码列表与图里。直接指向当前映像 PE 头的访问按实际映射和字段宽度识别，例如读取 16 位的节数。普通缓冲区中的相同偏移不会匹配。
+
+“编辑配置”提供一个 Windows 用户态线程模板。仅在分析对象满足此前提时确认采用。模板没有预置任何版本相关字段，x64 的 GS 或 x86 的 FS 常量偏移访问只显示 TEB 来源。需要特定布局时填写已知字段。通过“导入配置”可替换当前配置，解析失败保留旧配置。配置嵌入项目，可单独导出。“撤销配置”移除项目配置并立即重算，保留 PE 头解析结果、手工名称和注释。
+
+例如，已知某个 x64 函数的入口 RCX 是库存记录指针，可以使用下面的文件。把 functionRva 换成编辑器顶部显示的十进制函数 RVA。测试 DLL 的 Release 构建中 `item_count` 使用相同的结构。
+
+```json
+{
+  "schemaVersion": 1,
+  "platform": "windows",
+  "arch": "x64",
+  "mode": "unknown",
+  "source": "Inventory",
+  "version": "1",
+  "types": {
+    "Item": [
+      {"offset": 0, "name": "code", "type": "unsigned", "bits": 32},
+      {"offset": 4, "name": "quantity", "type": "unsigned", "bits": 32}
+    ]
+  },
+  "bindings": [
+    {"id": "item", "structure": "Item", "input": "rcx", "functionRva": 4096}
+  ]
+}
+```
+
+- 配置上限 1 MiB。字段偏移按字节、宽度按位。允许 8、16、32、64 位字段，不接受重叠、重复或同一输入的多重绑定。取地址不要求读写宽度。未知或不匹配的字段保留对象来源并标为未确定。
+- 函数输入绑定只作用于指定入口的原生宽度通用寄存器。沿 SSA 跟随等宽复制，只有所有 φ 输入指向同一对象时才继续传播。未知指令、调用、部分写入、栈溢出保存后重载、带索引的地址和无法确认的循环来源不继续推断。仅在完整寄存器写入后列出非 φ 直接使用位置。
+- 线程绑定改用 `{"id":"thread","structure":"TEB","segment":"gs"}`，同时声明 `"mode":"user"` 并在 types 中定义 TEB。x86 使用 fs。线程绑定与函数绑定可并存。上述结果是配置和当前控制流下的静态推断。改变配置会影响项目中所有快照的解释，不会改写历史 IR。
+- Python 使用 `m.set_layout(json_text)`、`m.field_accesses(w.session.current)`、`m.clear_layout()`。C++ 使用 `Module::setLayout`、`fieldAccesses` 和 `clearLayout`。可复现测试见 [semantics.cpp](../tests/semantics.cpp) 和 [sdk.py](../tests/sdk.py)。
 
 ## 用配置文件连接指令与类型
 

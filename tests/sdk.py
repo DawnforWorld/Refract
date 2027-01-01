@@ -1,5 +1,6 @@
 """Exercise the same immutable history and validation as the desktop app."""
 
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -10,6 +11,24 @@ import refract as rf
 
 
 class SdkTests(unittest.TestCase):
+    def test_fields(self):
+        data = bytearray(rf.example_pe(rf.Architecture.x64))
+        data[0x200:0x207] = bytes.fromhex("8b410483f801c3")
+        w = rf.Workspace.open(bytes(data))
+        m = w.module
+        self.assertEqual(m.field_accesses(w.session.current), [])
+        layout = json.loads(m.layout_template())
+        layout["source"] = "Inventory"
+        layout["types"] = {"Item": [{"offset": 4, "name": "quantity", "bits": 32, "type": "unsigned"}]}
+        layout["bindings"] = [{"id": "item", "structure": "Item", "input": "rcx", "functionRva": 4096}]
+        m.set_layout(json.dumps(layout))
+        field, = m.field_accesses(w.session.current)
+        self.assertEqual(field.field, "quantity")
+        self.assertEqual(field.consumers, [field.instruction + 3])
+        self.assertEqual(json.loads(m.layout), layout)
+        m.clear_layout()
+        self.assertEqual(m.field_accesses(w.session.current), [])
+
     def test_signatures(self):
         reference = rf.Workspace.open((binary_dir / "sample_catalog.dll").read_bytes())
         source = reference.module

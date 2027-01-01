@@ -14,6 +14,7 @@
 #include <QFormLayout>
 #include <QHeaderView>
 #include <QInputDialog>
+#include <QJsonDocument>
 #include <QLineEdit>
 #include <QLabel>
 #include <QListWidget>
@@ -131,6 +132,7 @@ void Window::showPage()
     code_->clear();
     const auto& page = workspace_.page();
     tabs_->setTabVisible(tabs_->indexOf(signaturePage_), workspace_.module() != nullptr);
+    tabs_->setTabVisible(tabs_->indexOf(layoutPage_), workspace_.module() != nullptr);
     const auto selected = page.instruction;
     replay_->setTrace(page.trace.empty() ? Trace{} : parseTrace(page.trace, *session_.at(0).function));
     const int defaultPlan = workspace_.module() ? 2 : 0;
@@ -221,6 +223,109 @@ void Window::closeEvent(QCloseEvent* event)
 {
     event->ignore();
     attempt([&] { if (allowReplace()) event->accept(); });
+}
+
+void Window::setupLayout()
+{
+    layoutPage_ = new QWidget;
+    auto* pane = new QVBoxLayout(layoutPage_);
+    pane->setContentsMargins(0, 4, 0, 0);
+    auto* controls = new QHBoxLayout;
+    layoutInfo_ = new QLabel;
+    layoutInfo_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    layoutInfo_->setTextFormat(Qt::PlainText);
+    controls->addWidget(layoutInfo_, 1);
+    controls->addWidget(button("编辑配置", "editLayout", [this] { editLayout(); }));
+    controls->addWidget(button("导入配置", "importLayout", [this] {
+        const auto path = QFileDialog::getOpenFileName(this, "替换当前项目的布局配置", {}, "JSON (*.json)");
+        if (!path.isEmpty())
+            openLayout(path);
+    }));
+    controls->addWidget(button("导出", "exportLayout", [this] {
+        auto json = workspace_.module()->layout();
+        if (json.empty())
+            throw std::invalid_argument("请先编辑或导入布局配置");
+        const auto path = savePath(this, "导出布局配置", "json", sourceFile_);
+        if (!path.isEmpty())
+            writeFile(path, QJsonDocument::fromJson(QByteArray::fromStdString(json)).toJson().toStdString());
+    }));
+    controls->addWidget(button("撤销配置", "clearLayout", [this] {
+        workspace_.module()->clearLayout();
+        layoutChanged();
+    }));
+    pane->addLayout(controls);
+    accesses_ = new QTreeWidget;
+    accesses_->setObjectName("accesses");
+    accesses_->setHeaderLabels({"指令", "操作", "对象 / 字段", "类型", "直接使用", "静态依据"});
+    accesses_->setRootIsDecorated(false);
+    accesses_->setAlternatingRowColors(true);
+    accesses_->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    accesses_->setToolTip("双击定位字段指令，双击直接使用列定位首个使用点。");
+    connect(accesses_, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem* row, int column) {
+        const auto to = row->data(column == 4 && !row->text(4).isEmpty() ? 4 : 0, Qt::UserRole).toULongLong();
+        if (rows_.contains(to)) {
+            code_->setCurrentItem(rows_.at(to));
+            code_->scrollToItem(rows_.at(to));
+        }
+    });
+    pane->addWidget(accesses_);
+    tabs_->addTab(layoutPage_, "字段访问");
+}
+
+void Window::openLayout(const QString& path)
+{
+    auto* module = workspace_.module();
+    if (!module)
+        throw std::invalid_argument("请先打开 PE");
+    module->setLayout(readFile(path, 1024 * 1024).toStdString());
+    layoutChanged();
+}
+
+void Window::editLayout()
+{
+    auto* module = workspace_.module();
+    const auto existing = module->layout();
+    QDialog dialog(this);
+    dialog.setWindowTitle("平台与类型配置");
+    auto* pane = new QVBoxLayout(&dialog);
+    auto* hint = new QLabel(QString("当前函数 RVA  %1  ·  %2\n仅在目标为 Windows 用户态时采用线程模板。"
+        "字段偏移和函数 RVA 用十进制，位宽用 bits 指定。")
+        .arg(workspace_.location().function - module->image().base)
+        .arg(module->image().arch == Architecture::x64 ? "x64" : "x86"));
+    hint->setWordWrap(true);
+    pane->addWidget(hint);
+    auto* editor = new QPlainTextEdit;
+    editor->setObjectName("layoutText");
+    const auto config = existing.empty() ? module->layoutTemplate() : existing;
+    editor->setPlainText(QString::fromUtf8(QJsonDocument::fromJson(QByteArray::fromStdString(config)).toJson()));
+    pane->addWidget(editor);
+    auto* error = new QLabel;
+    error->setWordWrap(true);
+    error->setTextFormat(Qt::PlainText);
+    error->setStyleSheet("color: #ff9ba8");
+    pane->addWidget(error);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
+        try {
+            module->setLayout(editor->toPlainText().toStdString());
+            dialog.accept();
+        } catch (const std::exception& e) {
+            error->setText(QString::fromUtf8(e.what()));
+        }
+    });
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    pane->addWidget(buttons);
+    dialog.resize(710, 580);
+    if (dialog.exec() == QDialog::Accepted)
+        layoutChanged();
+}
+
+void Window::layoutChanged()
+{
+    markDirty();
+    refreshFields();
+    updateSymbols();
+    tabs_->setCurrentWidget(layoutPage_);
 }
 
 void Window::setupSignatures()

@@ -172,6 +172,8 @@ std::string Workspace::save() const
         manifest["bookmarks"] = module_->bookmarks();
         if (module_->signatureCount())
             manifest["signatures"] = Json::parse(module_->exportSignatures());
+        if (auto layout = module_->layout(); !layout.empty())
+            manifest["layout"] = Json::parse(layout);
     }
     auto pages = Json::array();
     pages.push_back(encodePage(active_));
@@ -206,6 +208,8 @@ Workspace Workspace::load(std::string_view input, Registry registry)
         module.emplace(Bytes(data, data + length));
         if (json.contains("signatures"))
             module->importSignatures(json.at("signatures").dump());
+        if (json.contains("layout"))
+            module->setLayout(json.at("layout").dump());
         for (const auto& pair : json.at("names"))
             module->rename(number(pair.at(0)), pair.at(1).get<std::string>());
         for (const auto& pair : json.at("comments"))

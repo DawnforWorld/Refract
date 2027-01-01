@@ -20,7 +20,7 @@ endif()
 
 add_library(refract_core STATIC src/pe.cpp src/decode.cpp src/module.cpp src/model.cpp
     src/passes.cpp src/session.cpp src/storage.cpp src/ssa.cpp src/trace.cpp src/experiments.cpp
-    src/workspace.cpp src/signatures.cpp)
+    src/workspace.cpp src/signatures.cpp src/layout.cpp)
 target_include_directories(refract_core PUBLIC include)
 target_link_libraries(refract_core PRIVATE capstone::capstone Boost::graph nlohmann_json::nlohmann_json)
 
@@ -77,6 +77,9 @@ if(BUILD_TESTING)
         target_link_options(sample_catalog PRIVATE /INCREMENTAL:NO)
     endif()
     refract_test(signatures tests/signatures.cpp refract_core)
+    refract_test(semantics tests/semantics.cpp refract_core)
+    add_dependencies(semantics module_fixture)
+    set_tests_properties(semantics PROPERTIES WORKING_DIRECTORY "$<TARGET_FILE_DIR:module_fixture>")
     add_dependencies(signatures module_fixture sample_catalog)
     set_tests_properties(signatures PROPERTIES WORKING_DIRECTORY "$<TARGET_FILE_DIR:module_fixture>")
     refract_test(modules tests/modules.cpp refract_core)

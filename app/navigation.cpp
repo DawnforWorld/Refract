@@ -226,6 +226,8 @@ void Window::updateSymbols()
             info << "★";
         if (module->names().contains(va) || module->usesSignature(va))
             info << str(module->name(va));
+        if (fieldLabels_.contains(va))
+            info << fieldLabels_.at(va);
         if (refs_.contains(va)) {
             const auto& ref = refs_.at(va);
             auto target = module->preview(ref.to);
