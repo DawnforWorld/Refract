@@ -139,6 +139,15 @@ private:
         if (operand.type != X86_OP_REG)
             return false;
         const auto r = operand.reg;
+        if (operand.size == 1)
+            return r == X86_REG_AL || r == X86_REG_AH || r == X86_REG_BL || r == X86_REG_BH
+                || r == X86_REG_CL || r == X86_REG_CH || r == X86_REG_DL || r == X86_REG_DH
+                || r == X86_REG_SIL || r == X86_REG_DIL || r == X86_REG_BPL || r == X86_REG_SPL
+                || (r >= X86_REG_R8B && r <= X86_REG_R15B);
+        if (operand.size == 2)
+            return r == X86_REG_AX || r == X86_REG_BX || r == X86_REG_CX || r == X86_REG_DX
+                || r == X86_REG_SI || r == X86_REG_DI || r == X86_REG_BP || r == X86_REG_SP
+                || (r >= X86_REG_R8W && r <= X86_REG_R15W);
         if (operand.size == 8)
             return r == X86_REG_RAX || r == X86_REG_RBX || r == X86_REG_RCX
                 || r == X86_REG_RDX || r == X86_REG_RSI || r == X86_REG_RDI
@@ -192,6 +201,9 @@ private:
         case X86_INS_NOP: inst.op = Operation::nop; return;
         case X86_INS_MOVABS:
         case X86_INS_MOV: op = Operation::assign; break;
+        case X86_INS_MOVZX: op = Operation::zeroExtend; break;
+        case X86_INS_MOVSXD:
+        case X86_INS_MOVSX: op = Operation::signExtend; break;
         case X86_INS_LEA: op = Operation::lea; break;
         case X86_INS_CMP: op = Operation::compare; break;
         case X86_INS_TEST: op = Operation::test; break;
@@ -207,9 +219,33 @@ private:
         const auto& dst = x.operands[0];
         const auto& src = x.operands[1];
         const unsigned bits = dst.size * 8;
-        if (bits != 32 && bits != 64)
+        if (bits != 8 && bits != 16 && bits != 32 && bits != 64)
             return;
+        if (op == Operation::zeroExtend || op == Operation::signExtend) {
+            if (!general(dst) || src.size >= dst.size || (src.size != 1 && src.size != 2 && src.size != 4)
+                || (!general(src) && src.type != X86_OP_MEM))
+                return;
+            inst.op = op;
+            inst.destination = reg(dst.reg);
+            inst.width = bits;
+            inst.sourceWidth = src.size * 8u;
+            if (src.type == X86_OP_MEM)
+                inst.memory = memory(x, src);
+            else
+                inst.args.push_back(scalar(src, inst.sourceWidth));
+            return;
+        }
         const bool scalarSource = src.type == X86_OP_IMM || (general(src) && src.size == dst.size);
+        if ((op == Operation::compare || op == Operation::test)
+            && ((dst.type == X86_OP_MEM && scalarSource) || (general(dst) && src.type == X86_OP_MEM))) {
+            inst.op = op;
+            inst.width = bits;
+            inst.writesFlags = true;
+            inst.memoryRhs = src.type == X86_OP_MEM;
+            inst.memory = memory(x, inst.memoryRhs ? src : dst);
+            inst.args.push_back(scalar(inst.memoryRhs ? dst : src, bits));
+            return;
+        }
         if (op == Operation::assign && dst.type == X86_OP_MEM && scalarSource) {
             inst.memory = memory(x, dst);
             inst.width = bits;

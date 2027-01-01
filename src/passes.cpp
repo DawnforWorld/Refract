@@ -22,29 +22,55 @@ std::string review(Function& function)
                        function.blocks.size(), total, opaque, calls, unresolved);
 }
 
+using Facts = std::map<std::string, std::uint64_t>;
+
+std::size_t substitute(Instruction& inst, const Facts& known, Architecture arch)
+{
+    std::size_t replaced = 0;
+    for (auto& arg : inst.args) {
+        if (arg.name.empty())
+            continue;
+        if (const auto it = known.find(registerKey(arg.name, arch)); it != known.end()) {
+            const auto value = it->second >> registerShift(arg.name);
+            arg = {{}, truncateTo(value, inst.sourceWidth ? inst.sourceWidth : inst.width)};
+            ++replaced;
+        }
+    }
+    return replaced;
+}
+
+void update(Facts& known, const Instruction& inst, Architecture arch)
+{
+    if (inst.op == Operation::unknown || inst.op == Operation::call || inst.op == Operation::loop)
+        known.clear();
+    if (inst.op == Operation::push || inst.op == Operation::pop)
+        known.erase(arch == Architecture::x64 ? "rsp" : "esp");
+    if (inst.destination.empty())
+        return;
+    const auto key = registerKey(inst.destination, arch);
+    if (inst.op != Operation::assign || !inst.args.front().name.empty()) {
+        known.erase(key);
+        return;
+    }
+    const auto value = inst.args.front().value;
+    if (inst.width >= 32) {
+        known[key] = value;
+    } else if (auto it = known.find(key); it != known.end()) {
+        // Partial writes preserve the other bits. Never invent an unknown upper half.
+        const auto shift = registerShift(inst.destination);
+        const auto mask = truncateTo(UINT64_MAX, inst.width) << shift;
+        it->second = (it->second & ~mask) | (value << shift);
+    }
+}
+
 std::string propagate(Function& function)
 {
     std::size_t count = 0;
     for (auto& [_, block] : function.blocks) {
-        std::map<std::string, std::uint64_t> known;
+        Facts known;
         for (auto& inst : block) {
-            for (auto& arg : inst.args) {
-                if (const auto it = known.find(registerKey(arg.name, function.arch)); it != known.end()) {
-                    arg = {{}, truncateTo(it->second, inst.width)};
-                    ++count;
-                }
-            }
-            if (inst.op == Operation::unknown || inst.op == Operation::call)
-                known.clear();
-            if (inst.op == Operation::push || inst.op == Operation::pop)
-                known.erase(function.arch == Architecture::x64 ? "rsp" : "esp");
-            if (!inst.destination.empty()) {
-                const auto key = registerKey(inst.destination, function.arch);
-                if (inst.op == Operation::assign && inst.args.front().name.empty())
-                    known[key] = inst.args.front().value;
-                else
-                    known.erase(key);
-            }
+            count += substitute(inst, known, function.arch);
+            update(known, inst, function.arch);
         }
     }
     return std::format("{} operand(s) replaced", count);
@@ -55,6 +81,17 @@ std::string fold(Function& function)
     std::size_t count = 0;
     for (auto& [_, block] : function.blocks) {
         for (auto& inst : block) {
+            if ((inst.op == Operation::zeroExtend || inst.op == Operation::signExtend)
+                && !inst.memory && inst.args.front().name.empty()) {
+                auto& value = inst.args.front().value;
+                if (inst.op == Operation::signExtend && (value & (Address{1} << (inst.sourceWidth - 1))))
+                    value |= ~truncateTo(UINT64_MAX, inst.sourceWidth);
+                value = truncateTo(value, inst.width);
+                inst.sourceWidth = 0;
+                inst.op = Operation::assign;
+                ++count;
+                continue;
+            }
             if (inst.op == Operation::test || inst.op == Operation::compare || inst.args.size() != 2
                 || !inst.args[0].name.empty() || !inst.args[1].name.empty())
                 continue;

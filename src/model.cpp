@@ -13,21 +13,32 @@ std::uint64_t truncateTo(std::uint64_t value, unsigned width)
 {
     if (width == 64)
         return value;
-    if (width != 32)
+    if (width != 32 && width != 16 && width != 8)
         throw std::invalid_argument("Unsupported scalar width");
-    return static_cast<std::uint32_t>(value);
+    return value & ((Address{1} << width) - 1);
+}
+
+unsigned registerShift(const std::string& name)
+{
+    return name == "ah" || name == "bh" || name == "ch" || name == "dh" ? 8u : 0u;
 }
 
 std::string registerKey(const std::string& name, Architecture arch)
 {
-    if (arch == Architecture::x64) {
-        constexpr std::string_view legacy[] = {"eax", "ebx", "ecx", "edx", "esi", "edi", "ebp", "esp"};
-        for (const auto alias : legacy)
-            if (name == alias)
-                return "r" + name.substr(1);
-        if (name.size() >= 3 && name[0] == 'r' && name.ends_with('d') && name[1] >= '0' && name[1] <= '9')
-            return name.substr(0, name.size() - 1);
-    }
+    if (name.empty())
+        return name;
+    static const std::map<std::string, std::string> aliases = {
+        {"al","ax"}, {"ah","ax"}, {"ax","ax"}, {"eax","ax"},
+        {"bl","bx"}, {"bh","bx"}, {"bx","bx"}, {"ebx","bx"},
+        {"cl","cx"}, {"ch","cx"}, {"cx","cx"}, {"ecx","cx"},
+        {"dl","dx"}, {"dh","dx"}, {"dx","dx"}, {"edx","dx"},
+        {"sil","si"}, {"si","si"}, {"esi","si"}, {"dil","di"}, {"di","di"}, {"edi","di"},
+        {"bpl","bp"}, {"bp","bp"}, {"ebp","bp"}, {"spl","sp"}, {"sp","sp"}, {"esp","sp"}};
+    if (const auto it = aliases.find(name); it != aliases.end())
+        return (arch == Architecture::x64 ? "r" : "e") + it->second;
+    if (arch == Architecture::x64 && name.size() >= 3 && name[0] == 'r'
+        && name[1] >= '0' && name[1] <= '9' && std::string_view("dbw").find(name.back()) != std::string_view::npos)
+        return name.substr(0, name.size() - 1);
     return name;
 }
 
@@ -116,10 +127,17 @@ std::string render(const Instruction& inst, Architecture arch)
         text = "call " + (inst.memory ? "load" + width + mem : inst.args.at(0).name.empty()
             ? hex(inst.args.at(0).value) : inst.args.at(0).name) + "  [effects ?]";
         break;
+    case Operation::zeroExtend:
+    case Operation::signExtend:
+        text = std::format("{}:u{} = {}{}({})", inst.destination, width,
+            inst.op == Operation::zeroExtend ? "zext" : "sext", inst.sourceWidth,
+            inst.memory ? "load" + std::to_string(inst.sourceWidth) + mem : show(inst.args.at(0)));
+        break;
     case Operation::compare:
     case Operation::test:
         text = std::format("flags = {}{}({}, {})", inst.op == Operation::compare ? "cmp" : "test",
-                           width, show(inst.args.at(0)), show(inst.args.at(1)));
+            width, inst.memory && !inst.memoryRhs ? "load" + width + mem : show(inst.args.at(0)),
+            inst.memory ? inst.memoryRhs ? "load" + width + mem : show(inst.args.at(0)) : show(inst.args.at(1)));
         break;
     default: {
         auto expr = show(inst.args.front());
@@ -165,21 +183,31 @@ void validate(const Function& function)
         for (const auto& inst : block) {
             require(ids.insert(inst.address).second && ids.size() <= 4096, "Invalid instruction ID/count");
             require(inst.bytes.size() <= 15, "Invalid instruction size");
-            require(inst.op >= Operation::unknown && inst.op <= Operation::test, "Invalid opcode");
-            require(inst.width == 32 || (inst.width == 64 && function.arch == Architecture::x64),
+            require(inst.op >= Operation::unknown && inst.op <= Operation::signExtend, "Invalid opcode");
+            require(inst.width == 8 || inst.width == 16 || inst.width == 32
+                    || (inst.width == 64 && function.arch == Architecture::x64),
                     "Unsupported operand width");
+            const bool extends = inst.op == Operation::zeroExtend || inst.op == Operation::signExtend;
+            require(extends ? inst.sourceWidth && inst.sourceWidth < inst.width : !inst.sourceWidth,
+                    "Invalid source width");
+            if (extends)
+                require(inst.sourceWidth == 8 || inst.sourceWidth == 16 || inst.sourceWidth == 32, "Invalid extension");
             for (const auto& arg : inst.args)
-                require(arg.value == truncateTo(arg.value, inst.width), "Literal exceeds operand width");
+                require(arg.value == truncateTo(arg.value, extends ? inst.sourceWidth : inst.width),
+                        "Literal exceeds operand width");
             const bool binary = !symbol(inst.op).empty();
             const bool value = binary || inst.op == Operation::assign;
             const bool compare = inst.op == Operation::compare || inst.op == Operation::test;
             const bool memory = inst.op == Operation::load || inst.op == Operation::lea || inst.op == Operation::store;
             const bool unary = inst.op == Operation::store || inst.op == Operation::push
-                || (inst.op == Operation::call && !inst.memory);
-            const bool assigns = inst.op == Operation::load || inst.op == Operation::lea || inst.op == Operation::pop;
-            require(inst.args.size() == (binary || compare ? 2u : value || unary ? 1u : 0u), "Invalid operand count");
+                || ((inst.op == Operation::call || extends) && !inst.memory) || (compare && inst.memory);
+            const bool assigns = extends || inst.op == Operation::load || inst.op == Operation::lea || inst.op == Operation::pop;
+            require(inst.args.size() == (binary || (compare && !inst.memory) ? 2u : value || unary ? 1u : 0u),
+                    "Invalid operand count");
             require(value || assigns == !inst.destination.empty(), "Invalid result");
-            require(inst.op == Operation::call || inst.memory.has_value() == memory, "Invalid memory operand");
+            require(extends || compare || inst.op == Operation::call || inst.memory.has_value() == memory,
+                    "Invalid memory operand");
+            require(!inst.memoryRhs || (inst.memory && compare), "Invalid memory side");
             if (inst.memory) {
                 const auto& m = *inst.memory;
                 require(m.addressBits == 16 || m.addressBits == 32 || m.addressBits == 64, "Invalid address width");

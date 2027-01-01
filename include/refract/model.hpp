@@ -18,7 +18,7 @@ enum class Architecture { x86, x64 };
 enum class EdgeKind { taken, fallthrough, jump, next };
 enum class Operation {
     unknown, assign, add, sub, bitAnd, bitOr, bitXor, branch, ret, nop, loop,
-    load, store, lea, push, pop, call, compare, test
+    load, store, lea, push, pop, call, compare, test, zeroExtend, signExtend
 };
 
 // An empty name denotes a literal. A register read always refers to the pre-state.
@@ -54,6 +54,8 @@ struct Instruction {
     unsigned width{32};
     std::optional<Memory> memory;
     bool readsFlags{};
+    unsigned sourceWidth{};
+    bool memoryRhs{};
     bool operator==(const Instruction&) const = default;
 };
 
@@ -107,6 +109,7 @@ std::string describe(const Definition& definition);
 std::string describe(const Memory& memory);
 std::string registerKey(const std::string& name, Architecture arch);
 std::uint64_t truncateTo(std::uint64_t value, unsigned width);
+unsigned registerShift(const std::string& name);
 std::string render(const Instruction& inst, Architecture arch);
 void validate(const Function& function);
 Analysis analyze(const Function& function);

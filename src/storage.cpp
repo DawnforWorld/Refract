@@ -84,6 +84,10 @@ Json encodeFunction(const Function& function)
             rows.push_back({{"va", inst.address}, {"bytes", inst.bytes}, {"asm", inst.assembly},
                 {"op", static_cast<int>(inst.op)}, {"dest", inst.destination}, {"args", args},
                 {"exits", exits}, {"flags", inst.writesFlags}, {"bits", inst.width}, {"readsFlags", inst.readsFlags}});
+            if (inst.sourceWidth)
+                rows.back()["sourceBits"] = inst.sourceWidth;
+            if (inst.memoryRhs)
+                rows.back()["memoryRhs"] = true;
             if (inst.memory) {
                 const auto& m = *inst.memory;
                 rows.back()["mem"] = {{"segment", m.segment}, {"base", m.base}, {"index", m.index},
@@ -114,6 +118,8 @@ Function readFunction(const Json& json)
             inst.writesFlags = row.at("flags").get<bool>();
             inst.readsFlags = row.value("readsFlags", false);
             inst.width = row.contains("bits") ? number<unsigned>(row.at("bits")) : 32u;
+            inst.sourceWidth = row.contains("sourceBits") ? number<unsigned>(row.at("sourceBits")) : 0u;
+            inst.memoryRhs = row.value("memoryRhs", false);
             if (row.contains("mem")) {
                 const auto& m = row.at("mem");
                 const auto& disp = m.at("disp");

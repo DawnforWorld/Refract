@@ -64,6 +64,10 @@ Path("out/demo.refract").write_text(s.save(), encoding="utf-8")
 
 `register_pass` 的回调接收独立的函数副本。分析器返回字符串，变换返回一对值 `(function, message)`，可在临时会话里提交修改后取出函数。完整例子见 [Python 测试](../tests/sdk.py)。脚本生成的项目可由桌面程序打开。依赖脚本回调的步骤只能在装有同版本回调的会话里重跑，桌面程序不执行项目附带的脚本。
 
+## 统计指令覆盖
+
+在已设置 PYTHONPATH 的环境中运行 `python tools/ir_stats.py build/Release/module_fixture.dll build/Release/Refract.exe`。脚本只读取文件，按模块内已解码的指令起始 VA 去重，使用 `Instruction.op` 和 `rf.Operation` 统计各类指令，另列未知助记符、扫描失败及截断数量。未发现的代码不在分母中，已分类的调用、返回、算术等仍可能只有部分语义。扩展指令的输入位宽见 `source_width`，内存比较的左右顺序见 `memory_rhs`。
+
 ## SSA 的范围
 
 SSA 是低层 IR 的只读派生结果。只分析已解析图中的可达块，最多跟踪 64 个不同的标量。定义由变量、来源种类、地址共同标识。输入、写入、未知指令和 φ 的定义分别显示为 `eax@input`、`eax@0x…`、`?eax@0x…` 和 `φ(eax)@0x…`。x64 上 EAX 和 RAX 共用 RAX 定义。地址基址与索引、栈指针及条件分支使用的标志也参与跟踪。未知指令和调用保守地使已跟踪变量失效。未建模内存 SSA 和完整 CPU 状态。

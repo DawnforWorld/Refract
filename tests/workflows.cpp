@@ -219,6 +219,35 @@ void wideSemantics()
     CHECK(call.current().function->blocks.begin()->second[2].args[0].name == "rax");
 }
 
+void narrowSemantics()
+{
+    const auto f = wideFunction({
+        0xb8, 0x78, 0x56, 0x34, 0x12, 0xb4, 0xab, 0xb0, 0x11, // eax, ah, al
+        0x48, 0x89, 0xc3, 0x0f, 0xb6, 0xcc, 0x0f, 0xbe, 0xd4, // rbx=rax, zext/sext ah
+        0x80, 0x78, 1, 0, 0x3b, 0x03, 0x48, 0x0f, 0xbf, 0x03, // cmp, cmp, movsx rax,[rbx]
+        0xc3});
+    const auto& in = f.blocks.at(f.entry);
+    CHECK(in[1].width == 8 && in[4].sourceWidth == 8 && in[5].op == Operation::signExtend);
+    CHECK(in[6].memory && !in[6].memoryRhs && in[7].memoryRhs);
+    CHECK(render(in[6], f.arch).find("cmp8(load8[rax + 0x1], 0)") != std::string::npos);
+    CHECK(render(in[7], f.arch).find("cmp32(eax, load32[rbx])") != std::string::npos);
+    CHECK(analyze(f).ssa.uses.at({"rax", Origin::write, f.entry}).front().address == in[1].address);
+    Session s(f);
+    rejects([&] { s.edit(0, ConstantEdit{in[1].address, 0, 0xab, 256}); });
+    s.begin(0, examples()[0]);
+    s.finish();
+    const auto& out = s.current().function->blocks.at(f.entry);
+    CHECK(out[3].args.front().value == 0x1234ab11);
+    CHECK(out[4].args.front().value == 0xab && out[5].args.front().value == 0xffffffab);
+    CHECK(out[8].memory && out[8].op == Operation::signExtend && out[8].sourceWidth == 16);
+    CHECK(Session::load(s.save()).save() == s.save());
+
+    Session unknown(wideFunction({0x66, 0xb8, 1, 2, 0x48, 0x89, 0xc3, 0xc3}));
+    unknown.begin(0, examples()[0]);
+    unknown.finish();
+    CHECK(unknown.current().function->blocks.begin()->second[1].args.front().name == "rax");
+}
+
 void barriersAndFailures()
 {
     const auto plan = examples()[0];
@@ -257,6 +286,7 @@ int main()
         editGraphAndReplay();
         replayEdits();
         wideSemantics();
+        narrowSemantics();
         rules();
         barriersAndFailures();
     });

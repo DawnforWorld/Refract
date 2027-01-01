@@ -28,8 +28,12 @@ Effects effects(const Instruction& inst, Architecture arch)
             if (!reg->empty() && *reg != "rip" && *reg != "eip")
                 result.reads.push_back(registerKey(*reg, arch));
     }
-    if (!inst.destination.empty())
-        result.writes.insert(registerKey(inst.destination, arch));
+    if (!inst.destination.empty()) {
+        const auto key = registerKey(inst.destination, arch);
+        if (inst.width < 32)
+            result.reads.push_back(key); // the rest of the physical register survives
+        result.writes.insert(key);
+    }
     if (inst.op == Operation::push || inst.op == Operation::pop) {
         const auto sp = arch == Architecture::x64 ? "rsp" : "esp";
         result.reads.emplace_back(sp);
