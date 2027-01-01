@@ -68,6 +68,24 @@ PYBIND11_MODULE(refract, m)
         .def_readonly("segment", &Memory::segment).def_readonly("base", &Memory::base)
         .def_readonly("index", &Memory::index).def_readonly("scale", &Memory::scale)
         .def_readonly("displacement", &Memory::displacement).def_readonly("address_bits", &Memory::addressBits);
+    py::enum_<Condition>(m, "Condition")
+        .value("none", Condition::none)
+        .value("jo", Condition::jo)
+        .value("jno", Condition::jno)
+        .value("jb", Condition::jb)
+        .value("jae", Condition::jae)
+        .value("je", Condition::je)
+        .value("jne", Condition::jne)
+        .value("jbe", Condition::jbe)
+        .value("ja", Condition::ja)
+        .value("js", Condition::js)
+        .value("jns", Condition::jns)
+        .value("jp", Condition::jp)
+        .value("jnp", Condition::jnp)
+        .value("jl", Condition::jl)
+        .value("jge", Condition::jge)
+        .value("jle", Condition::jle)
+        .value("jg", Condition::jg);
     py::enum_<Operation>(m, "Operation")
         .value("unknown", Operation::unknown).value("assign", Operation::assign)
         .value("add", Operation::add).value("sub", Operation::sub)
@@ -80,6 +98,7 @@ PYBIND11_MODULE(refract, m)
         .value("zero_extend", Operation::zeroExtend).value("sign_extend", Operation::signExtend);
     py::class_<Instruction>(m, "Instruction")
         .def_readonly("op", &Instruction::op)
+        .def_readonly("condition", &Instruction::condition)
         .def_readonly("address", &Instruction::address).def_readonly("assembly", &Instruction::assembly)
         .def_readonly("bytes", &Instruction::bytes).def_readonly("args", &Instruction::args)
         .def_readonly("destination", &Instruction::destination).def_readonly("exits", &Instruction::exits)
@@ -148,6 +167,7 @@ PYBIND11_MODULE(refract, m)
         .def_static("load", &Session::load, "text"_a, "registry"_a=Registry::builtins());
     m.def("integer_example", &integerExample);
     m.def("examples", &examples);
+    m.def("native_profile", &nativeProfile);
     m.def("example_pe", [](Architecture arch) {
         const auto bytes = examplePe(arch);
         return py::bytes(reinterpret_cast<const char*>(bytes.data()), bytes.size());

@@ -10,6 +10,29 @@ namespace refract {
 namespace {
 using View = std::span<const std::uint8_t>;
 
+Condition condition(unsigned id)
+{
+    switch (id) {
+    case X86_INS_JO: return Condition::jo;
+    case X86_INS_JNO: return Condition::jno;
+    case X86_INS_JB: return Condition::jb;
+    case X86_INS_JAE: return Condition::jae;
+    case X86_INS_JE: return Condition::je;
+    case X86_INS_JNE: return Condition::jne;
+    case X86_INS_JBE: return Condition::jbe;
+    case X86_INS_JA: return Condition::ja;
+    case X86_INS_JS: return Condition::js;
+    case X86_INS_JNS: return Condition::jns;
+    case X86_INS_JP: return Condition::jp;
+    case X86_INS_JNP: return Condition::jnp;
+    case X86_INS_JL: return Condition::jl;
+    case X86_INS_JGE: return Condition::jge;
+    case X86_INS_JLE: return Condition::jle;
+    case X86_INS_JG: return Condition::jg;
+    default: return Condition::none;
+    }
+}
+
 View mapBytes(View file, const Image& image, Address va)
 {
     if (va < image.base)
@@ -99,6 +122,7 @@ public:
         } else if (group(CS_GRP_JUMP) || insn->id == X86_INS_LOOP
                    || insn->id == X86_INS_LOOPE || insn->id == X86_INS_LOOPNE) {
             const bool conditional = insn->id != X86_INS_JMP && insn->id != X86_INS_LJMP;
+            inst.condition = condition(insn->id);
             inst.op = insn->id == X86_INS_LOOP || insn->id == X86_INS_LOOPE || insn->id == X86_INS_LOOPNE
                 ? Operation::loop : Operation::branch;
             inst.readsFlags = conditional && insn->id != X86_INS_LOOP && insn->id != X86_INS_JCXZ

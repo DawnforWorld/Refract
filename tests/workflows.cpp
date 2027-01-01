@@ -248,6 +248,78 @@ void narrowSemantics()
     CHECK(unknown.current().function->blocks.begin()->second[1].args.front().name == "rax");
 }
 
+void nativeFlow()
+{
+    auto plan = nativeProfile();
+    CHECK(importProfile(exportProfile(plan)) == plan);
+    for (auto arch : {Architecture::x86, Architecture::x64}) {
+        const auto f = decode(examplePe(arch));
+        const auto a = f.entry;
+        Session s(f);
+        s.begin(0, plan, true);
+        s.finish();
+        CHECK(s.current().function->blocks.at(a + 16).front().args[0].name == "eax");
+        s.select(0);
+        const auto equal = s.edit(0, ConstantEdit{a + 11, 0, 12, 10});
+        s.begin(equal, plan);
+        s.finish();
+        CHECK(s.current().function->blocks.at(a + 16).front().args[0].value == 30);
+        CHECK(*s.at(0).function == f);
+    }
+    // A back edge invalidates the first iteration's constant before publication.
+    Session loop(wideFunction({0xb8, 10, 0, 0, 0, 0x83, 0xc0, 1, 0x75, 0xfb, 0x89, 0xc3, 0xc3}));
+    loop.begin(0, plan);
+    loop.finish();
+    const auto& cyclic = *loop.current().function;
+    CHECK(cyclic.blocks.at(cyclic.entry + 5)[0].args[0].name == "eax");
+    CHECK(cyclic.blocks.at(cyclic.entry + 10)[0].args[0].name == "eax");
+
+    // A proven edge changes the meet. Refinement can then fold the join.
+    const auto f = wideFunction({0x31, 0xc9, 0x85, 0xc9, 0x74, 7,
+        0xb8, 10, 0, 0, 0, 0xeb, 5, 0xb8, 12, 0, 0, 0, 0x83, 0xc0, 20, 0xc3});
+    Session s(f);
+    s.begin(0, plan);
+    s.finish();
+    const auto& final = *s.current().function;
+    CHECK(final.blocks.at(f.entry).back().condition == Condition::je);
+    CHECK(final.blocks.at(f.entry).back().exits.size() == 1);
+    CHECK(!s.current().analysis->reachable.contains(f.entry + 6));
+    CHECK(final.blocks.at(f.entry + 18)[0].args[0].value == 32);
+    CHECK(s.at(0).analysis->reachable.size() == 4);
+    CHECK(Session::load(s.save()).save() == s.save());
+    s.begin(0, plan);
+    s.finish();
+    CHECK(s.current().cached && *s.current().function == final);
+    s.begin(0, plan);
+    s.finish(false);
+    CHECK(!s.current().cached && *s.current().function == final);
+}
+
+void nativeConditions()
+{
+    const auto plan = nativeProfile();
+    // cmp al,1 with al=0x80: 0x7f, signed overflow, no borrow, odd parity.
+    const bool taken[]{true,false,false,true,false,true,false,true,false,true,false,true,true,false,true,false};
+    for (unsigned i = 0; i < 16; ++i) {
+        Session s(wideFunction({0xb8, 0x80, 0, 0, 0, 0x3c, 1, static_cast<std::uint8_t>(0x70 + i),
+                                1, 0x90, 0xc3}));
+        s.begin(0, plan);
+        s.finish();
+        const auto& exits = s.current().function->blocks.begin()->second.back().exits;
+        CHECK(exits.size() == 1 && exits.front().kind == (taken[i] ? EdgeKind::taken : EdgeKind::fallthrough));
+    }
+    for (const auto& barrier : {Bytes{0x91}, Bytes{0xe8, 0, 0, 0, 0}, Bytes{0x83, 0xc3, 1},
+                                Bytes{0x80, 0x38, 0}}) {
+        Bytes code{0x39, 0xc0}; // cmp eax,eax
+        code.insert(code.end(), barrier.begin(), barrier.end());
+        code.insert(code.end(), {0x74, 1, 0x90, 0xc3});
+        Session s(wideFunction(code));
+        s.begin(0, plan);
+        s.finish();
+        CHECK(s.current().function->blocks.begin()->second.back().exits.size() == 2);
+    }
+}
+
 void barriersAndFailures()
 {
     const auto plan = examples()[0];
@@ -287,6 +359,8 @@ int main()
         replayEdits();
         wideSemantics();
         narrowSemantics();
+        nativeFlow();
+        nativeConditions();
         rules();
         barriersAndFailures();
     });

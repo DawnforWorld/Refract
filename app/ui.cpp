@@ -116,7 +116,7 @@ void Window::setup()
     profiles_->setObjectName("profiles");
     profiles_->setMinimumContentsLength(10);
     profiles_->setMaximumWidth(220);
-    profiles_->addItems({"A   传播 → 折叠", "B   折叠 → 传播"});
+    profiles_->addItems({"A   传播 → 折叠", "B   折叠 → 传播", "PE   整数与控制流"});
     connect(profiles_, &QComboBox::activated, this, [this](int i) { attempt([&] { activate(i); }); });
     tools->addWidget(profiles_);
     tools->addWidget(button("推荐", "recommend", [this] { recommend(); }));

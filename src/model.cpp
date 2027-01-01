@@ -112,8 +112,10 @@ std::string render(const Instruction& inst, Architecture arch)
     case Operation::nop: text = "nop"; break;
     case Operation::loop: text = "loop (counter = ?)"; break;
     case Operation::branch:
-        if (inst.exits.size() == 2)
+        if (inst.exits.size() == 2 || inst.condition != Condition::none)
             text = inst.assembly.substr(0, inst.assembly.find(' '));
+        if (inst.condition != Condition::none && inst.exits.size() == 1)
+            text += " [selected]";
         break;
     case Operation::ret: text = inst.bytes.empty() ? "return" : "ret (stack effect unknown)"; break;
     case Operation::load: text = inst.destination + " = load" + width + mem; break;
@@ -184,6 +186,9 @@ void validate(const Function& function)
             require(ids.insert(inst.address).second && ids.size() <= 4096, "Invalid instruction ID/count");
             require(inst.bytes.size() <= 15, "Invalid instruction size");
             require(inst.op >= Operation::unknown && inst.op <= Operation::signExtend, "Invalid opcode");
+            const bool conditional = inst.condition != Condition::none;
+            require(!conditional || (inst.condition >= Condition::jo && inst.condition <= Condition::jg
+                    && inst.op == Operation::branch && inst.readsFlags), "Invalid condition");
             require(inst.width == 8 || inst.width == 16 || inst.width == 32
                     || (inst.width == 64 && function.arch == Architecture::x64),
                     "Unsupported operand width");
@@ -221,7 +226,9 @@ void validate(const Function& function)
             if (returns)
                 require(inst.exits.empty(), "Return with successors");
             else if (inst.op == Operation::branch || inst.op == Operation::loop) {
-                require((inst.op == Operation::branch && inst.exits.size() == 1 && inst.exits[0].kind == EdgeKind::jump)
+                require((inst.op == Operation::branch && inst.exits.size() == 1
+                        && (conditional ? (inst.exits[0].kind == EdgeKind::taken || inst.exits[0].kind == EdgeKind::fallthrough)
+                                        : inst.exits[0].kind == EdgeKind::jump))
                         || (inst.exits.size() == 2 && inst.exits[0].kind == EdgeKind::taken
                             && inst.exits[1].kind == EdgeKind::fallthrough), "Invalid branch");
             } else if (last)

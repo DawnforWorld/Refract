@@ -159,6 +159,9 @@ void desktop()
     CHECK(symbols->model()->rowCount() == 1);
     QTest::keyClick(search, Qt::Key_Return);
     const auto caller = session.current().function->entry;
+    CHECK(plans->currentText().startsWith("PE") && steps->count() == nativeProfile().steps.size());
+    click("run");
+    CHECK(session.current().plan == nativeProfile() && session.current().next == nativeProfile().steps.size());
     const auto calls = code->findItems("local_helper", Qt::MatchContains, 4);
     CHECK(calls.size() == 1);
     code->setCurrentItem(calls.front());

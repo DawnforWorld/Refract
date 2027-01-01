@@ -16,6 +16,7 @@ using Bytes = std::vector<std::uint8_t>;
 
 enum class Architecture { x86, x64 };
 enum class EdgeKind { taken, fallthrough, jump, next };
+enum class Condition { none, jo, jno, jb, jae, je, jne, jbe, ja, js, jns, jp, jnp, jl, jge, jle, jg };
 enum class Operation {
     unknown, assign, add, sub, bitAnd, bitOr, bitXor, branch, ret, nop, loop,
     load, store, lea, push, pop, call, compare, test, zeroExtend, signExtend
@@ -56,6 +57,7 @@ struct Instruction {
     bool readsFlags{};
     unsigned sourceWidth{};
     bool memoryRhs{};
+    Condition condition{};
     bool operator==(const Instruction&) const = default;
 };
 

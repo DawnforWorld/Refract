@@ -29,6 +29,7 @@ struct Profile {
 };
 
 std::vector<Profile> examples();
+Profile nativeProfile();
 std::string exportProfile(const Profile& profile);
 Profile importProfile(std::string_view json);
 

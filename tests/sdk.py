@@ -26,7 +26,8 @@ class SdkTests(unittest.TestCase):
         m.bookmark(call.source, True)
         m.comment(call.source, "test")
         w.navigate(callee)
-        w.session.begin(0, rf.examples()[0])
+        plan = rf.native_profile()
+        w.session.begin(0, plan, True)
         w.session.finish()
         self.assertTrue(w.back())
         self.assertEqual(w.location, (caller, call.source))
@@ -34,7 +35,7 @@ class SdkTests(unittest.TestCase):
         self.assertEqual(restored.location, w.location)
         self.assertEqual(restored.module.name(callee), "辅助函数")
         restored.navigate(callee)
-        self.assertEqual(restored.session.cursor, 4)
+        self.assertEqual(restored.session.cursor, 1 + len(plan.steps))
         self.assertTrue(restored.module.image.is_code(caller))
         self.assertIn(call.source, restored.module.bookmarks)
         self.assertEqual(restored.module.comments[call.source], "test")
@@ -54,6 +55,8 @@ class SdkTests(unittest.TestCase):
         f = rf.decode(pe)
         s = rf.Session(f, "菱形")
         a = f.entry
+        self.assertEqual(f.blocks[a][-1].op, rf.Operation.branch)
+        self.assertEqual(f.blocks[a][-1].condition, rf.Condition.je)
         self.assertEqual(f.blocks[a][-1].exits[0].kind, rf.EdgeKind.taken)
         phi = [d for d in s.current.analysis.definitions if d["inputs"]]
         self.assertEqual(len(phi), 1)

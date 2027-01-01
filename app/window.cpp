@@ -71,6 +71,10 @@ QString savePath(QWidget* parent, const QString& title, const QString& suffix, c
 QString passTitle(const std::string& pass)
 {
     if (pass == "demo.review.describe") return "只读检查";
+    if (pass == "core.native.inspect") return "指令与出口统计";
+    if (pass == "core.native.identities") return "整数恒等式";
+    if (pass == "core.native.propagate") return "跨块常量传播";
+    if (pass == "core.native.branches") return "判定条件分支";
     if (pass == "core.ir.constant-propagation") return "常量传播";
     if (pass == "core.ir.constant-folding") return "常量折叠";
     return str(pass);
@@ -79,6 +83,7 @@ QString passTitle(const std::string& pass)
 
 Window::Window(QWidget* parent) : QMainWindow(parent)
 {
+    choices_.push_back(nativeProfile());
     setup();
     browser_->attach(nullptr);
     showPage();
@@ -124,8 +129,9 @@ void Window::showPage()
     const auto& page = workspace_.page();
     const auto selected = page.instruction;
     replay_->setTrace(page.trace.empty() ? Trace{} : parseTrace(page.trace, *session_.at(0).function));
-    draft_ = choices_.front();
-    profiles_->setCurrentIndex(0);
+    const int defaultPlan = workspace_.module() ? 2 : 0;
+    draft_ = choices_.at(defaultPlan);
+    profiles_->setCurrentIndex(defaultPlan);
     back_->setEnabled(workspace_.canBack());
     forward_->setEnabled(workspace_.canForward());
     go_->setEnabled(workspace_.module() != nullptr);
