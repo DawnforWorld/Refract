@@ -10,10 +10,8 @@
 using namespace refract;
 
 namespace {
-constexpr int cardWidth = 206;
-constexpr int cardHeight = 76;
-constexpr int column = cardWidth + 36;
-constexpr int row = cardHeight + 68;
+constexpr int lineHeight = 20;
+constexpr int margin = 60;
 
 QString str(const std::string& text) { return QString::fromStdString(text); }
 
@@ -59,17 +57,32 @@ GraphView::GraphView(QWidget* parent) : QGraphicsView(parent)
     setDragMode(ScrollHandDrag);
     setTransformationAnchor(AnchorUnderMouse);
     setBackgroundBrush(QColor("#101620"));
-    setToolTip("点击块定位指令 · 拖动平移 · Ctrl + 滚轮缩放");
+    setToolTip("点击指令定位 · 点击标题回到块首 · 拖动平移 · Ctrl + 滚轮缩放");
 }
 
-void GraphView::display(const Function& function, const Analysis& analysis)
+void GraphView::display(const Function& function, const Analysis& analysis, Mode mode)
 {
+    active_ = function.entry;
+    current_ = nullptr;
+    lines_.clear();
     cards_.clear();
     scene()->clear();
     const auto depth = levels(function);
-    std::map<int, int> sizes, used;
-    for (const auto& [_, level] : depth)
+    const bool compact = mode == overview;
+    const auto cardWidth = compact ? 206 : mode == ir ? 406 : 340;
+    const auto height = [compact](std::size_t count) {
+        return margin + lineHeight * (compact ? 1 : static_cast<int>(count));
+    };
+    std::map<int, int> sizes, used, heights, tops;
+    for (const auto& [id, level] : depth) {
         ++sizes[level];
+        heights[level] = std::max(heights[level], height(function.blocks.at(id).size()));
+    }
+    int top = 0;
+    for (const auto& [level, h] : heights) {
+        tops[level] = top;
+        top += h + 68;
+    }
 
     auto label = [&](const QString& text, const QColor& ink, QPointF pos, bool bold = false) {
         QFont font("Consolas");
@@ -83,8 +96,9 @@ void GraphView::display(const Function& function, const Analysis& analysis)
 
     for (const auto& [id, block] : function.blocks) {
         const auto level = depth.at(id);
-        const auto x = (used[level]++ - (sizes.at(level) - 1) / 2.0) * column;
-        const auto y = level * row;
+        const auto x = (used[level]++ - (sizes.at(level) - 1) / 2.0) * (cardWidth + 36);
+        const auto y = tops.at(level);
+        const auto cardHeight = height(block.size());
         const bool live = analysis.reachable.contains(id);
         const auto rect = QRectF(x - cardWidth / 2, y, cardWidth, cardHeight);
         auto* card = scene()->addRect(rect, QPen(QColor("#40516a")), QColor("#1c2738"));
@@ -94,19 +108,41 @@ void GraphView::display(const Function& function, const Analysis& analysis)
             card->setOpacity(0.65);
         cards_[id] = card;
         QStringList lines;
-        for (const auto& inst : block)
-            lines << str(refract::render(inst, function.arch));
-        card->setToolTip(lines.mid(0, 20).join("\n"));
+        int index = 0;
+        for (const auto& inst : block) {
+            const auto rendered = str(refract::render(inst, function.arch));
+            if (lines.size() < 20)
+                lines << rendered;
+            if (compact)
+                continue;
+            const auto text = mode == ir ? rendered : str(inst.assembly);
+            const auto offset = QString("+%1  ").arg(inst.address - id, 2, 16, QChar('0')).toUpper();
+            const auto ink = !live ? "#8593aa" : inst.op == Operation::unknown ? "#efbc78"
+                : inst.op == Operation::call ? "#98bdff" : mode == ir ? "#80dccd" : "#edf2fc";
+            auto* item = label({}, ink, rect.topLeft() + QPointF(11, 32 + lineHeight * index++));
+            item->setParentItem(card);
+            item->setData(1, QVariant::fromValue<qulonglong>(inst.address));
+            item->setData(2, offset + text);
+            item->setData(3, str(hex(inst.address)) + "  " + str(inst.assembly) + "\n" + rendered);
+            item->setData(4, cardWidth - 22);
+            item->setData(5, QColor(ink));
+            item->setCursor(Qt::PointingHandCursor);
+            lines_[inst.address] = item;
+            annotate(inst.address, {});
+        }
+        if (compact)
+            card->setToolTip(lines.join("\n"));
         const auto title = str(hex(id)) + (id == function.entry ? "  ENTRY" : "");
         const auto info = !live ? "UNREACHABLE" : analysis.idom.contains(id)
             ? "idom  " + str(hex(analysis.idom.at(id))) : QString("root  /  %1 instr.").arg(block.size());
         const auto& term = block.back();
-        const auto last = term.bytes.empty() ? lines.back().left(21)
+        const auto last = term.bytes.empty() ? str(refract::render(term, function.arch)).left(21)
             : term.op == Operation::branch ? str(term.assembly).section(' ', 0, 0)
                                            : str(term.assembly).left(21);
         label(title, live ? "#a6c4ff" : "#9ba7ba", rect.topLeft() + QPointF(11, 8), true)->setParentItem(card);
-        label(last, "#edf2fc", rect.topLeft() + QPointF(11, 29))->setParentItem(card);
-        label(info, live ? "#91a3bc" : "#ffbf79", rect.topLeft() + QPointF(11, 50))->setParentItem(card);
+        if (compact)
+            label(last, "#edf2fc", rect.topLeft() + QPointF(11, 29))->setParentItem(card);
+        label(info, live ? "#91a3bc" : "#ffbf79", rect.bottomLeft() + QPointF(11, -25))->setParentItem(card);
     }
 
     const auto right = scene()->itemsBoundingRect().right();
@@ -127,7 +163,7 @@ void GraphView::display(const Function& function, const Analysis& analysis)
             } else {
                 const auto toRect = cards_.at(*edge.target)->rect();
                 QPointF to(toRect.center().x() + offset / 2, toRect.top());
-                const auto mid = from.y() + 34;
+                const auto mid = tops.at(depth.at(id)) + heights.at(depth.at(id)) + 34;
                 path.lineTo(from.x(), mid);
                 if (depth.at(*edge.target) != depth.at(id) + 1) {
                     const auto side = right + 28 + 12 * (detour++ % 12);
@@ -147,36 +183,65 @@ void GraphView::display(const Function& function, const Analysis& analysis)
         }
     }
     setSceneRect(scene()->itemsBoundingRect().adjusted(-22, -22, 22, 22));
-    fit();
+    manualZoom_ = false;
+    autoFit(false);
 }
 
-void GraphView::highlight(Address block)
+void GraphView::annotate(Address address, const QString& text)
 {
+    if (!lines_.contains(address))
+        return;
+    auto* item = lines_.at(address);
+    const auto suffix = text.isEmpty() ? QString{} : "  " + text;
+    const auto full = item->data(2).toString() + suffix;
+    item->setText(QFontMetrics(item->font()).elidedText(full, Qt::ElideRight, item->data(4).toInt()));
+    item->setToolTip(item->data(3).toString() + suffix);
+}
+
+void GraphView::highlight(Address block, Address instruction)
+{
+    active_ = block;
+    if (current_)
+        current_->setBrush(current_->data(5).value<QColor>());
+    current_ = lines_.contains(instruction) ? lines_.at(instruction) : nullptr;
     for (const auto& [id, card] : cards_) {
         card->setPen(id == block ? QPen(QColor("#60d9cc"), 2) : QPen(QColor("#40516a")));
         card->setBrush(id == block ? QColor("#18363e") : QColor("#1c2738"));
     }
-    if (cards_.contains(block))
+    if (current_) {
+        current_->setBrush(QColor("#ffcb79"));
+        ensureVisible(current_, 8, 24);
+    } else if (cards_.contains(block))
         ensureVisible(cards_.at(block), 8, 8);
 }
 
 void GraphView::fit()
 {
-    manualZoom_ = false;
+    manualZoom_ = true;
+    autoFit(true);
+}
+
+void GraphView::autoFit(bool all)
+{
     resetTransform();
     if (cards_.empty())
         return;
     const auto factor = std::clamp(std::min((viewport()->width() - 4) / sceneRect().width(),
-                                            (viewport()->height() - 4) / sceneRect().height()), 0.65, 1.2);
+                                            (viewport()->height() - 4) / sceneRect().height()), all ? 0.001 : 0.8, 1.2);
     scale(factor, factor);
-    centerOn(cards_.begin()->second);
+    if (all)
+        centerOn(sceneRect().center());
+    else if (current_)
+        centerOn(current_);
+    else if (cards_.contains(active_))
+        centerOn(cards_.at(active_));
 }
 
 void GraphView::resizeEvent(QResizeEvent* event)
 {
     QGraphicsView::resizeEvent(event);
     if (!manualZoom_)
-        fit();
+        autoFit(false);
 }
 
 void GraphView::wheelEvent(QWheelEvent* event)
@@ -185,7 +250,7 @@ void GraphView::wheelEvent(QWheelEvent* event)
         return QGraphicsView::wheelEvent(event);
     manualZoom_ = true;
     const auto factor = event->angleDelta().y() > 0 ? 1.15 : 1 / 1.15;
-    if (transform().m11() * factor >= 0.15 && transform().m11() * factor <= 3)
+    if ((factor > 1 || transform().m11() * factor >= 0.01) && transform().m11() * factor <= 3)
         scale(factor, factor);
     event->accept();
 }
@@ -193,9 +258,10 @@ void GraphView::wheelEvent(QWheelEvent* event)
 void GraphView::mousePressEvent(QMouseEvent* event)
 {
     auto* item = itemAt(event->position().toPoint());
+    const auto line = item ? item->data(1) : QVariant{};
     while (item && item->parentItem())
         item = item->parentItem();
     if (item && item->data(0).isValid() && onSelect)
-        onSelect(item->data(0).toULongLong());
+        onSelect((line.isValid() ? line : item->data(0)).toULongLong());
     QGraphicsView::mousePressEvent(event);
 }

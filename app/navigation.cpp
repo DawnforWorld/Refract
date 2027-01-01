@@ -1,5 +1,6 @@
 #include "window.hpp"
 #include "browser.hpp"
+#include "graph.hpp"
 
 #include <QApplication>
 #include <QClipboard>
@@ -239,12 +240,13 @@ void Window::updateSymbols()
         if (module->comments().contains(va))
             info << str(module->comments().at(va));
         item->setText(4, info.join("  "));
+        graph_->annotate(va, item->text(4));
         item->setToolTip(4, item->text(4));
         item->setForeground(4, QColor(starred ? "#f7bb62" : "#91b7f7"));
         const auto offset = img.offset(va);
         auto pos = str("VA " + hex(va) + "  ·  RVA " + hex(va - img.base)
             + (offset ? "  ·  file " + hex(*offset) : ""));
         item->setToolTip(0, pos + "\n" + item->toolTip(0).section('\n', -1));
-        item->setToolTip(2, item->text(2) + "\n" + item->text(4) + "\n" + pos);
+        item->setToolTip(2, item->text(2) + "\n" + item->text(1) + "\n" + item->text(4) + "\n" + pos);
     }
 }

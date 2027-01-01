@@ -214,13 +214,36 @@ void Window::setup()
     auto* instructions = pane(listing);
     summary_ = caption({});
     summary_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-    instructions->addWidget(summary_);
+    auto* listingBar = new QHBoxLayout;
+    listingBar->addWidget(summary_, 1);
+    auto* listingMode = new QComboBox;
+    listingMode->setObjectName("listingMode");
+    listingMode->addItems({"汇编 + IR", "汇编", "低层 IR"});
+    listingBar->addWidget(listingMode);
+    auto* raw = new QCheckBox("字节");
+    raw->setObjectName("rawBytes");
+    listingBar->addWidget(raw);
+    auto* showGraph = new QCheckBox("图");
+    showGraph->setObjectName("showGraph");
+    showGraph->setChecked(true);
+    showGraph->setToolTip("在代码列表或图上按空格切换");
+    listingBar->addWidget(showGraph);
+    instructions->addLayout(listingBar);
     code_ = table({"地址", "原始字节", "汇编 / 输入", "低层 IR", "符号 / 注释"}, "code");
     code_->header()->setStretchLastSection(false);
     code_->setColumnWidth(0, 108);
-    code_->setColumnWidth(1, 123);
-    code_->setColumnWidth(2, 150);
-    code_->setColumnWidth(4, 185);
+    code_->setColumnWidth(1, 170);
+    code_->setColumnHidden(1, true);
+    code_->setColumnWidth(2, 195);
+    code_->setColumnWidth(4, 158);
+    connect(raw, &QCheckBox::toggled, this, [this](bool checked) { code_->setColumnHidden(1, !checked); });
+    connect(listingMode, &QComboBox::currentIndexChanged, this, [this](int mode) {
+        code_->setColumnHidden(2, mode == 2);
+        code_->setColumnHidden(3, mode == 1);
+        code_->header()->setSectionResizeMode(2, mode == 1 ? QHeaderView::ResizeToContents : QHeaderView::Interactive);
+        if (mode == 0)
+            code_->setColumnWidth(2, 195);
+    });
     code_->header()->moveSection(4, 3);
     code_->header()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
     instructions->addWidget(code_, 1);
@@ -229,14 +252,38 @@ void Window::setup()
             inspect();
     });
     auto* cfg = new QWidget;
+    cfg->setObjectName("graphPane");
+    connect(showGraph, &QCheckBox::toggled, cfg, &QWidget::setVisible);
     views->addWidget(cfg);
     auto* flow = pane(cfg);
     auto* graphBar = new QHBoxLayout;
-    graphBar->addWidget(caption("控制流图   CFG"), 1);
+    graphBar->addWidget(caption("控制流图"), 1);
+    graphMode_ = new QComboBox;
+    graphMode_->setObjectName("graphMode");
+    graphMode_->addItems({"汇编", "低层 IR", "概览"});
+    graphBar->addWidget(graphMode_);
     graphBar->addWidget(button("适应窗口", "fit", [this] { graph_->fit(); }));
     flow->addLayout(graphBar);
     graph_ = new GraphView;
-    graph_->onSelect = [this](Address id) { code_->setCurrentItem(rows_.at(id)); };
+    graph_->onSelect = [this](Address id) {
+        code_->setCurrentItem(rows_.at(id));
+        code_->scrollToItem(rows_.at(id));
+    };
+    connect(graphMode_, &QComboBox::currentIndexChanged, this, [this](int mode) {
+        const auto& snap = session_.current();
+        graph_->display(*snap.function, *snap.analysis, static_cast<GraphView::Mode>(mode));
+        updateSymbols();
+        inspect();
+    });
+    auto* toggle = new QAction("展开列表 / 显示控制流图", this);
+    toggle->setShortcut(Qt::Key_Space);
+    toggle->setShortcutContext(Qt::WidgetShortcut);
+    connect(toggle, &QAction::triggered, this, [this, showGraph] {
+        showGraph->toggle();
+        code_->setFocus();
+    });
+    code_->addAction(toggle);
+    graph_->addAction(toggle);
     flow->addWidget(graph_, 1);
 
     auto* bottom = new QWidget;
@@ -355,7 +402,7 @@ void Window::setup()
         QHeaderView::section { background: #202d41; border: none; color: #9db2cf;
             padding: 6px 9px; font: 12px 'Microsoft YaHei UI'; }
         QTreeWidget::item, QListWidget::item { padding: 5px 7px; }
-        QListWidget::item { padding: 8px 6px; }
+        QListWidget::item { padding: 4px 6px; }
         QTreeWidget::item:selected, QListWidget::item:selected, QTableView::item:selected, QMenu::item:selected {
             background: #25465d; color: #f2f8ff; }
         QSplitter::handle { background: #111721; width: 9px; height: 9px; }

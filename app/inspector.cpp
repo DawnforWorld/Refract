@@ -67,7 +67,7 @@ void Window::refreshCode()
     const auto prior = workspace_.location().instruction;
     rows_.clear();
     code_->clear();
-    graph_->display(f, *snap.analysis);
+    graph_->display(f, *snap.analysis, static_cast<GraphView::Mode>(graphMode_->currentIndex()));
     for (const auto& [id, block] : f.blocks) {
         const bool live = snap.analysis->reachable.contains(id);
         for (std::size_t i = 0; i < block.size(); ++i) {
@@ -109,8 +109,8 @@ void Window::inspect()
     if (!code_->currentItem())
         return;
     const auto id = code_->currentItem()->data(0, Qt::UserRole).toULongLong();
-    graph_->highlight(id);
     const auto& inst = selected();
+    graph_->highlight(id, inst.address);
     workspace_.focus(inst.address);
     browser_->showReferences(inst.address, workspace_.location().function, false);
     updateSignatures();

@@ -101,6 +101,7 @@ private:
     QTreeWidget* history_{};
     QTreeWidget* code_{};
     GraphView* graph_{};
+    QComboBox* graphMode_{};
     Replay* replay_{};
     QLabel* summary_{};
     QLabel* detail_{};

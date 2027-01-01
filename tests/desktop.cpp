@@ -98,12 +98,37 @@ void desktop()
     for (auto* item : graph->scene()->items()) {
         if (item->data(0).toULongLong() == entry) {
             QTest::mouseClick(graph->viewport(), Qt::LeftButton, Qt::NoModifier,
-                              graph->mapFromScene(item->sceneBoundingRect().center()));
+                              graph->mapFromScene(item->sceneBoundingRect().topLeft() + QPointF(30, 14)));
             clicked = true;
             break;
         }
     }
     CHECK(clicked && code->currentItem() == code->topLevelItem(0));
+    auto* graphMode = window.findChild<QComboBox*>("graphMode");
+    graphMode->setCurrentIndex(1);
+    for (auto* item : graph->scene()->items()) {
+        if (item->data(1).toULongLong() == entry + 2) {
+            QTest::mouseClick(graph->viewport(), Qt::LeftButton, Qt::NoModifier,
+                              graph->mapFromScene(item->sceneBoundingRect().center()));
+            break;
+        }
+    }
+    CHECK(code->currentItem() == code->topLevelItem(1));
+    graphMode->setCurrentIndex(2);
+    graphMode->setCurrentIndex(0);
+    auto* listing = window.findChild<QComboBox*>("listingMode");
+    listing->setCurrentIndex(1);
+    CHECK(code->isColumnHidden(3));
+    listing->setCurrentIndex(2);
+    CHECK(code->isColumnHidden(2) && !code->isColumnHidden(3));
+    listing->setCurrentIndex(0);
+    auto* raw = window.findChild<QCheckBox*>("rawBytes");
+    raw->click();
+    CHECK(!code->isColumnHidden(1));
+    raw->click();
+    window.findChild<QCheckBox*>("showGraph")->click();
+    CHECK(!graph->isVisible());
+    window.findChild<QCheckBox*>("showGraph")->click();
     code->setCurrentItem(code->topLevelItem(1));
     CHECK(value->text() == "0x14000100B");
     value->setText("0x140001004");
