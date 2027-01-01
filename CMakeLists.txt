@@ -25,7 +25,7 @@ target_include_directories(refract_core PUBLIC include)
 target_link_libraries(refract_core PRIVATE capstone::capstone Boost::graph nlohmann_json::nlohmann_json)
 
 add_library(refract_ui STATIC app/ui.cpp app/graph.cpp app/window.cpp app/inspector.cpp app/replay.cpp
-    app/browser.cpp app/navigation.cpp)
+    app/browser.cpp app/navigation.cpp app/studio.cpp app/menus.cpp)
 target_include_directories(refract_ui PUBLIC app)
 target_link_libraries(refract_ui PUBLIC refract_core Qt6::Widgets PRIVATE spdlog::spdlog)
 add_executable(Refract WIN32 app/main.cpp)

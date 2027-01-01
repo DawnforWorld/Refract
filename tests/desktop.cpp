@@ -1,5 +1,6 @@
 #include "test.hpp"
 #include "window.hpp"
+#include "studio.hpp"
 
 #include <QApplication>
 #include <QCheckBox>
@@ -9,11 +10,16 @@
 #include <QGraphicsItem>
 #include <QGraphicsView>
 #include <QInputDialog>
+#include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMenu>
+#include <QMenuBar>
+#include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QTableView>
+#include <QTabWidget>
 #include <QTimer>
 #include <QTemporaryDir>
 #include <QTest>
@@ -22,6 +28,115 @@
 using namespace refract;
 
 namespace {
+void studio()
+{
+    QTemporaryDir temp;
+    const auto settings = temp.filePath("state.ini");
+    Studio studio(settings);
+    studio.setAttribute(Qt::WA_DontShowOnScreen);
+    studio.show();
+    QApplication::processEvents();
+    auto* pages = studio.findChild<QTabWidget*>("documents");
+    CHECK(pages && pages->count() == 1 && !studio.current());
+    CHECK(studio.menuBar()->actions().size() == 7);
+    const auto action = [&](const char* name) {
+        auto* result = studio.findChild<QAction*>(name);
+        CHECK(result);
+        return result;
+    };
+    const auto trigger = [&](const char* name) {
+        auto* item = action(name);
+        CHECK(item->isEnabled());
+        item->trigger();
+        QApplication::processEvents();
+    };
+    const auto capture = [&](const QString& suffix) {
+        if (qEnvironmentVariableIsSet("REFRACT_SCREENSHOT"))
+            CHECK(studio.grab().save(qEnvironmentVariable("REFRACT_SCREENSHOT") + suffix));
+    };
+    CHECK(!action("runAll")->isEnabled() && !action("showPE")->isEnabled());
+    capture(".start.png");
+    trigger("sampleInt");
+    auto* first = studio.current();
+    CHECK(first && pages->count() == 1 && !action("pauseIndex")->isEnabled());
+    trigger("runStep");
+    CHECK(first->session().current().next == 1 && pages->tabText(0).contains("●"));
+    const auto sample = temp.filePath("demo.refract");
+    first->saveAs(sample);
+    CHECK(!pages->tabText(0).contains("●"));
+    trigger("newTab");
+    CHECK(pages->count() == 2 && !studio.current());
+    CHECK(pages->currentWidget()->findChild<QListWidget*>("recentFiles")->count() == 1);
+    const auto dll = QApplication::applicationDirPath() + "/module_fixture.dll";
+    studio.openFile(dll);
+    auto* second = studio.current();
+    CHECK(first != second && pages->count() == 2);
+    CHECK(action("pauseIndex")->isEnabled());
+    trigger("pauseIndex");
+    CHECK(action("pauseIndex")->isChecked());
+    trigger("pauseIndex");
+    trigger("showInspector");
+    CHECK(second->findChild<QWidget*>("inspectorPane")->isHidden());
+    trigger("showPE");
+    CHECK(second->findChild<QTreeWidget*>("fields")->isVisible());
+    trigger("showNavigator");
+    CHECK(second->findChild<QWidget*>("navigatorPane")->isHidden());
+    trigger("bookmarks");
+    CHECK(second->findChild<QWidget*>("navigatorPane")->isVisible());
+    CHECK(second->findChild<QComboBox*>("symbolKind")->currentIndex() == 2);
+    trigger("functions");
+    auto* search = second->findChild<QLineEdit*>("symbolSearch");
+    search->setText("shipping_cost");
+    QTest::keyClick(search, Qt::Key_Return);
+    const auto location = second->session().current().function->entry;
+    trigger("goRefs");
+    trigger("showBytes");
+    CHECK(!second->findChild<QTreeWidget*>("code")->isColumnHidden(1));
+    trigger("showBytes");
+    rejects([&] { second->saveAs(sample); });
+    rejects([&] { studio.openFile(temp.filePath("missing.exe")); });
+    CHECK(studio.current() == second && pages->count() == 2);
+    trigger("newTab");
+    capture(".recent.png");
+    auto* recent = studio.findChild<QMenu*>("recentMenu");
+    CHECK(recent->actions().front()->shortcut() == QKeySequence("Ctrl+1"));
+    recent->actions().front()->trigger();
+    CHECK(studio.current() == second && pages->count() == 3);
+    CHECK(second->session().current().function->entry == location);
+    trigger("previousDocument");
+    CHECK(studio.current() == first);
+    trigger("nextDocument");
+    CHECK(studio.current() == second);
+    capture(".studio.png");
+    studio.openFile(sample);
+    CHECK(studio.current() == first && first->session().current().next == 1);
+    trigger("runAll");
+    CHECK(first->session().current().next == 3 && second->session().cursor() == 0);
+    QTimer::singleShot(0, [] {
+        if (auto* prompt = qobject_cast<QMessageBox*>(QApplication::activeModalWidget()))
+            prompt->button(QMessageBox::Cancel)->click();
+    });
+    trigger("closeTab");
+    CHECK(studio.current() == first && pages->count() == 3);
+    trigger("saveCurrent");
+    trigger("closeTab");
+    CHECK(pages->count() == 2);
+    studio.openFile(sample);
+    CHECK(studio.current()->session().current().next == 3);
+    recent->actions().back()->trigger();
+    CHECK(recent->actions().size() == 1 && !recent->actions().front()->isEnabled());
+    Studio blank(settings);
+    CHECK(!blank.findChild<QMenu*>("recentMenu")->actions().front()->isEnabled());
+    for (const auto& path : qEnvironmentVariable("REFRACT_TEST_PROJECTS").split(';', Qt::SkipEmptyParts)) {
+        studio.openFile(path);
+        trigger("pauseIndex");
+        trigger("bookmarks");
+        trigger("goRefs");
+        CHECK(studio.current()->session().current().function->blocks.size() > 0);
+        capture(".project.png");
+    }
+}
+
 void desktop()
 {
     Window window;
@@ -80,6 +195,7 @@ void desktop()
     window.findChild<QCheckBox*>("autoRun")->setChecked(true);
     click("recommend");
     CHECK(code->topLevelItem(1)->text(3) == "return 30");
+    CHECK(window.findChild<QPlainTextEdit*>("report")->isVisible());
 
     QTemporaryDir dir;
     const auto path = dir.filePath("菱形.exe");
@@ -312,5 +428,5 @@ void desktop()
 int main(int argc, char** argv)
 {
     QApplication app(argc, argv);
-    return runTests(desktop);
+    return runTests([] { desktop(); studio(); });
 }

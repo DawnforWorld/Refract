@@ -135,6 +135,7 @@ void Window::setup()
     body->setChildrenCollapsible(false);
     layout->addWidget(body, 1);
     auto* navigator = new QWidget;
+    navigator->setObjectName("navigatorPane");
     navigator->setMinimumWidth(240);
     navigator->setMaximumWidth(450);
     body->addWidget(navigator);
@@ -287,8 +288,17 @@ void Window::setup()
     flow->addWidget(graph_, 1);
 
     auto* bottom = new QWidget;
+    bottom->setObjectName("inspectorPane");
     workspace->addWidget(bottom);
     auto* inspector = pane(bottom);
+    instructionNote_ = new QLabel;
+    instructionNote_->setObjectName("instructionNote");
+    instructionNote_->setTextFormat(Qt::PlainText);
+    instructionNote_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    instructionNote_->setWordWrap(true);
+    instructionNote_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    instructionNote_->setMaximumHeight(68);
+    inspector->addWidget(instructionNote_);
     auto* editor = new QHBoxLayout;
     location_ = caption({});
     editor->addWidget(location_);
@@ -389,6 +399,7 @@ void Window::setup()
         QMainWindow, QWidget { background: #111721; color: #dde6f5; font: 13px 'Microsoft YaHei UI'; }
         QLabel#brand { color: #69e3cf; font: bold 19px 'Segoe UI'; padding: 0 14px 0 3px; }
         QLabel#caption { color: #aabbd2; font-weight: 600; padding: 6px 3px; }
+        QLabel#instructionNote { color:#f0d8a6; background:#202936; border-left:3px solid #f4bd6e; padding:6px 10px; }
         QPushButton, QComboBox, QLineEdit { background: #202c40; border: 1px solid #344561;
             padding: 5px 9px; border-radius: 4px; min-height: 17px; }
         QPushButton:hover, QComboBox:hover, QLineEdit:focus { border-color: #62cabc; }

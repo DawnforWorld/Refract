@@ -23,6 +23,9 @@ public:
     void attach(refract::Module* module);
     void showReferences(Address target, Address function, bool bringToFront);
     void refreshList();
+    void setPaused(bool paused);
+    void setForeground(bool foreground);
+    bool paused() const { return paused_; }
     std::function<void(Address, std::optional<Address>)> onJump;
     std::function<void(Address)> onRename;
     std::function<void(Address)> onReferences;
@@ -44,4 +47,6 @@ private:
     QTreeWidget* fields_{};
     std::optional<Address> target_, function_;
     std::size_t lastUpdate_{};
+    bool paused_{};
+    bool foreground_{true};
 };

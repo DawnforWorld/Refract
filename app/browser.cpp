@@ -226,8 +226,28 @@ void ModuleBrowser::attach(Module* module)
     refreshList();
     if (module_) {
         refreshFields();
-        timer_->start();
+        if (!paused_ && foreground_)
+            timer_->start();
     }
+}
+
+void ModuleBrowser::setPaused(bool paused)
+{
+    paused_ = paused;
+    if (paused)
+        timer_->stop();
+    refreshList();
+}
+
+void ModuleBrowser::setForeground(bool foreground)
+{
+    if (foreground_ == foreground)
+        return;
+    foreground_ = foreground;
+    if (!foreground)
+        timer_->stop();
+    else if (module_ && !paused_ && module_->progress().pending && !module_->progress().limited)
+        timer_->start();
 }
 
 void ModuleBrowser::refreshList()
@@ -244,12 +264,12 @@ void ModuleBrowser::refreshList()
             }
     }
     const auto state = module_->progress();
-    const auto label = state.limited ? "已达上限" : state.pending ? "索引中" : "索引完成";
+    const auto label = state.limited ? "已达上限" : !state.pending ? "索引完成" : paused_ ? "索引暂停" : "索引中";
     status_->setText(QString(" %1 项  ·  %2  ·  %3 个引用")
         .arg(model_->rowCount()).arg(label).arg(module_->references().size()));
     if (!module_->diagnostics().empty())
         status_->setText(QString("⚠ %1 截断  %2 失败 · ").arg(state.truncated).arg(state.failed) + status_->text());
-    if (state.pending && !state.limited && !timer_->isActive())
+    if (foreground_ && !paused_ && state.pending && !state.limited && !timer_->isActive())
         timer_->start();
     QStringList issues;
     for (const auto& d : module_->diagnostics())

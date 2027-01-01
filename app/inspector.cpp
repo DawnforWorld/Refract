@@ -146,6 +146,13 @@ void Window::inspect()
     const auto& inst = selected();
     graph_->highlight(id, inst.address);
     workspace_.focus(inst.address);
+    const auto* module = workspace_.module();
+    const bool hasComment = module && module->comments().contains(inst.address);
+    instructionNote_->setVisible(hasComment);
+    if (hasComment) {
+        instructionNote_->setText(str(inst.assembly) + "    ·    " + str(module->comments().at(inst.address)));
+        instructionNote_->setToolTip(instructionNote_->text());
+    }
     browser_->showReferences(inst.address, workspace_.location().function, false);
     updateSignatures();
     location_->setText(str(hex(inst.address)));

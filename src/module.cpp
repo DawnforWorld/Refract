@@ -220,10 +220,16 @@ std::string Module::preview(Address va) const
             const auto c = file_[*pos + i * width];
             if (width == 2 && file_[*pos + i * width + 1])
                 break;
-            if (!c && text.size() >= 4)
+            if (!c && i >= 4)
                 return (width == 2 ? "L\"" : "\"") + text + "\"";
+            if (c == '\n' || c == '\r' || c == '\t') {
+                text += c == '\n' ? "\\n" : c == '\r' ? "\\r" : "\\t";
+                continue;
+            }
             if (c < 32 || c > 126)
                 break;
+            if (c == '\\' || c == '"')
+                text += '\\';
             text += static_cast<char>(c);
         }
     }

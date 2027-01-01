@@ -35,6 +35,9 @@ protected:
     void closeEvent(QCloseEvent* event) override;
 
 private:
+    friend class Studio;
+    std::function<void(const QString&)> onSaved_;
+    std::function<bool(const QString&)> pathInUse_;
     using Id = refract::SnapshotId;
     using Address = refract::Address;
     using Action = std::function<void()>;
@@ -65,7 +68,7 @@ private:
     void markDirty();
     void loadSample(int index);
     bool allowReplace();
-    bool saveProject();
+    bool saveProject(bool forceDialog = false);
     void importPlan();
     void savePlan();
     void activate(int index);
@@ -109,6 +112,7 @@ private:
     QComboBox* graphMode_{};
     Replay* replay_{};
     QLabel* summary_{};
+    QLabel* instructionNote_{};
     QLabel* detail_{};
     QTabWidget* tabs_{};
     QPlainTextEdit* report_{};

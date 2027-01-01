@@ -40,6 +40,7 @@ void Window::setupNavigation()
         item->setShortcutContext(Qt::WidgetShortcut);
         connect(item, &QAction::triggered, this, [this, action] { attempt(action); });
         code_->addAction(item);
+        return item;
     };
     command("跟随调用或跳转", QKeySequence(Qt::Key_Return), [this] { follow(); });
     command("查看交叉引用", QKeySequence("X"), [this] { showReferences(selected().address); });
@@ -50,7 +51,7 @@ void Window::setupNavigation()
     command("复制地址与汇编", QKeySequence::Copy, [this] {
         const auto& inst = selected();
         QApplication::clipboard()->setText(str(hex(inst.address) + "  " + inst.assembly));
-    });
+    })->setObjectName("copyInstruction");
     connect(code_, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem*, int column) {
         attempt([&] {
             if (column == 3 && !selected().exits.empty() && selected().exits.front().target)
@@ -128,6 +129,7 @@ void Window::jumpDialog()
 
 void Window::showReferences(Address target)
 {
+    findChild<QWidget*>("inspectorPane")->show();
     browser_->showReferences(target, workspace_.location().function, true);
 }
 

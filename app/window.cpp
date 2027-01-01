@@ -186,9 +186,9 @@ void Window::loadSample(int index)
                                 index == 1 ? "PE32 菱形图" : "PE32+ 菱形图"));
 }
 
-bool Window::saveProject()
+bool Window::saveProject(bool forceDialog)
 {
-    auto path = projectFile_;
+    auto path = forceDialog ? QString{} : projectFile_;
     if (path.isEmpty())
         path = savePath(this, "保存项目", "refract", sourceFile_);
     if (path.isEmpty())
@@ -199,6 +199,8 @@ bool Window::saveProject()
 
 void Window::saveAs(const QString& path)
 {
+    if (pathInUse_ && pathInUse_(path))
+        throw std::invalid_argument("目标项目已在另一个标签中打开");
     if (!path.endsWith(".refract", Qt::CaseInsensitive)
         || (!sourceFile_.isEmpty() && QFileInfo(path) == QFileInfo(sourceFile_)))
         throw std::invalid_argument("保存时请选择独立的 .refract 文件");
@@ -208,6 +210,8 @@ void Window::saveAs(const QString& path)
     projectFile_ = path;
     setWindowModified(false);
     detail_->setText("已保存  " + path);
+    if (onSaved_)
+        onSaved_(path);
 }
 
 bool Window::allowReplace()
@@ -530,7 +534,8 @@ void Window::recommend()
         lines << (autoRun_->isChecked() ? "没有唯一匹配，保留基础结果" : "已关闭自动运行，保留基础结果");
     }
     report_->setPlainText(lines.join("\n"));
-    tabs_->setCurrentIndex(1);
+    findChild<QWidget*>("inspectorPane")->show();
+    tabs_->setCurrentWidget(report_);
 }
 
 void Window::changeOrder(int delta)

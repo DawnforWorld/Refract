@@ -50,6 +50,11 @@ void modules()
         }
     }
     CHECK(imported);
+    auto previewBytes = examplePe(Architecture::x64);
+    const std::string line = "hello!\n";
+    std::copy(line.begin(), line.end(), previewBytes.begin() + 0x40);
+    Module preview(std::move(previewBytes));
+    CHECK(preview.preview(preview.image().base + 0x40) == "\"hello!\\n\"");
     const auto size = m.references().size();
     m.open(caller);
     CHECK(m.references().size() == size);
