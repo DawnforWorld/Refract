@@ -12,6 +12,7 @@ using Json = nlohmann::json;
 constexpr std::string_view signature = "RFW2\r\n\x1a\n";
 constexpr std::size_t maxFile = 128 * 1024 * 1024;
 constexpr std::size_t maxProject = 256 * 1024 * 1024;
+constexpr std::size_t maxCallers = 8;
 
 bool hasInstruction(const Session& session, Address address)
 {
@@ -32,9 +33,12 @@ Address number(const Json& value)
 
 Json encodePage(const FunctionPage& page)
 {
-    return {{"session", Json::parse(page.session.save())}, {"instruction", page.instruction},
+    Json result{{"session", Json::parse(page.session.save())}, {"instruction", page.instruction},
             {"baseline", page.baseline}, {"trace", page.trace},
             {"draft", page.draft ? Json::parse(exportProfile(*page.draft)) : Json(nullptr)}};
+    for (auto site : page.callers)
+        result["callers"].push_back({site.function, site.instruction});
+    return result;
 }
 
 FunctionPage loadPage(const Json& data, const Registry& registry, Module* module)
@@ -61,7 +65,19 @@ FunctionPage loadPage(const Json& data, const Registry& registry, Module* module
     auto trace = data.at("trace").get<std::string>();
     if (!trace.empty())
         parseTrace(trace, input);
-    FunctionPage page{std::move(session), cursor, baseline, {}, std::move(trace)};
+    FunctionPage page{std::move(session), cursor, baseline, {}, std::move(trace), {}};
+    if (data.contains("callers")) {
+        const auto& callers = data.at("callers");
+        if (!callers.is_array() || callers.size() > maxCallers)
+            throw std::invalid_argument("Invalid caller list");
+        std::set<Address> visited{page.session.current().function->entry};
+        for (const auto& item : callers) {
+            Location site{number(item.at(0)), number(item.at(1))};
+            if (!visited.insert(site.function).second)
+                throw std::invalid_argument("Recursive caller context");
+            page.callers.push_back(site);
+        }
+    }
     if (!data.at("draft").is_null())
         page.draft = importProfile(data.at("draft").dump());
     return page;
@@ -69,7 +85,7 @@ FunctionPage loadPage(const Json& data, const Registry& registry, Module* module
 } // namespace
 
 Workspace::Workspace(Session session)
-    : active_{std::move(session), 0, 0, {}, {}}
+    : active_{std::move(session), 0, 0, {}, {}, {}}
 {
     active_.instruction = active_.session.at(0).function->entry;
 }
@@ -119,7 +135,7 @@ void Workspace::visit(Location target)
         Session next(module_->open(target.function), active_.session.name(), active_.session.registry());
         if (!hasInstruction(next, target.instruction))
             throw std::invalid_argument("Not an instruction boundary: " + hex(target.instruction));
-        it = others_.emplace(target.function, FunctionPage{std::move(next), target.instruction, 0, {}, {}}).first;
+        it = others_.emplace(target.function, FunctionPage{std::move(next), target.instruction, 0, {}, {}, {}}).first;
     } else if (!hasInstruction(it->second.session, target.instruction)) {
         throw std::invalid_argument("Unknown instruction: " + hex(target.instruction));
     }
@@ -135,7 +151,26 @@ void Workspace::navigate(Address function, std::optional<Address> instruction)
     const Location target{function, instruction.value_or(function)};
     if (target == previous)
         return;
+    std::vector<Location> chain;
+    if (previous.function != function && target.instruction == function) {
+        const auto& blocks = active_.session.current().function->blocks;
+        const auto next = blocks.upper_bound(previous.instruction);
+        if (next != blocks.begin())
+            for (const auto& inst : std::prev(next)->second)
+                if (inst.address == previous.instruction && inst.op == Operation::call
+                    && inst.args.size() == 1 && inst.args[0] == Operand{"", function}) {
+                    chain = active_.callers;
+                    if (std::ranges::find(chain, function, &Location::function) != chain.end())
+                        chain.clear();
+                    if (chain.size() == maxCallers)
+                        chain.erase(chain.begin());
+                    chain.push_back(previous);
+                    break;
+                }
+    }
     visit(target);
+    if (!chain.empty())
+        active_.callers = std::move(chain);
     back_.push_back(previous);
     forward_.clear();
 }
@@ -227,6 +262,7 @@ Workspace Workspace::load(std::string_view input, Registry registry)
     workspace.active_.baseline = first.baseline;
     workspace.active_.trace = std::move(first.trace);
     workspace.active_.draft = std::move(first.draft);
+    workspace.active_.callers = std::move(first.callers);
     for (std::size_t i = 1; i < pages.size(); ++i) {
         auto page = loadPage(pages.at(i), registry, workspace.module());
         const auto entry = page.session.at(0).function->entry;

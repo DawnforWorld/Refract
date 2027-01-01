@@ -89,6 +89,15 @@ void studio()
     search->setText("shipping_cost");
     QTest::keyClick(search, Qt::Key_Return);
     const auto location = second->session().current().function->entry;
+    trigger("showStack");
+    auto* events = second->findChild<QTreeWidget*>("stackEvents");
+    auto* abi = second->findChild<QCheckBox*>("windowsAbi");
+    CHECK(events && events->isVisible() && abi && !abi->isChecked());
+    const auto count = events->topLevelItemCount();
+    CHECK(count > 0);
+    abi->click();
+    CHECK(events->topLevelItemCount() > count);
+    abi->click();
     trigger("goRefs");
     trigger("showBytes");
     CHECK(!second->findChild<QTreeWidget*>("code")->isColumnHidden(1));
@@ -134,11 +143,49 @@ void studio()
         trigger("goRefs");
         CHECK(studio.current()->session().current().function->blocks.size() > 0);
         capture(".project.png");
+        trigger("showStack");
+        capture(".stack.png");
     }
 }
 
 void desktop()
 {
+    {
+        QTemporaryDir temp;
+        auto file = examplePe(Architecture::x64);
+        const Bytes code{0x53,0xe8,1,0,0,0,0xc3,0x48,0x8b,0x44,0x24,8,0xc3};
+        std::copy(code.begin(), code.end(), file.begin()+0x200);
+        auto ws = Workspace::open(file, "stack");
+        auto base = ws.location().function;
+        ws.focus(base+1);
+        ws.navigate(base+7);
+        QFile project(temp.filePath("stack.refract"));
+        CHECK(project.open(QIODevice::WriteOnly));
+        project.write(QByteArray::fromStdString(ws.save()));
+        project.close();
+        Window page;
+        page.setAttribute(Qt::WA_DontShowOnScreen);
+        page.open(project.fileName());
+        page.show();
+        auto* list = page.findChild<QTreeWidget*>("stackEvents");
+        auto* toggle = page.findChild<QCheckBox*>("useCallers");
+        auto* tabs = page.findChild<QTabWidget*>();
+        tabs->setCurrentWidget(toggle->parentWidget());
+        QApplication::processEvents();
+        CHECK(list->selectedItems().size() == 1);
+        CHECK(list->selectedItems().first()->text(7) == "rbx");
+        toggle->click();
+        CHECK(list->selectedItems().first()->text(7) == "?");
+        toggle->click();
+        auto* source = list->selectedItems().first()->child(0);
+        CHECK(source);
+        list->itemActivated(source, 0);
+        CHECK(page.session().current().function->entry == base);
+        CHECK(list->selectedItems().first()->text(7) == "rbx");
+        page.findChild<QPushButton*>("back")->click();
+        CHECK(page.session().current().function->entry == base+7);
+        CHECK(list->selectedItems().first()->text(7) == "rbx");
+    }
     Window window;
     window.setAttribute(Qt::WA_DontShowOnScreen);
     window.show();

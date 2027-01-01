@@ -126,6 +126,7 @@ void Window::refreshCode()
     }
     refreshFields();
     updateSymbols();
+    refreshStack();
     code_->setCurrentItem(rows_.at(prior));
     code_->scrollToItem(code_->currentItem());
     inspect();
@@ -147,6 +148,7 @@ void Window::inspect()
     const auto& inst = selected();
     graph_->highlight(id, inst.address);
     workspace_.focus(inst.address);
+    selectStack();
     const auto* module = workspace_.module();
     const bool hasComment = module && module->comments().contains(inst.address);
     instructionNote_->setVisible(hasComment);

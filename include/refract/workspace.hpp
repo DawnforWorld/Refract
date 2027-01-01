@@ -7,7 +7,31 @@ namespace refract {
 struct Location {
     Address function;
     Address instruction;
-    bool operator==(const Location&) const = default;
+    auto operator<=>(const Location&) const = default;
+};
+
+struct StackPiece {
+    unsigned first{}, size{}, writerOffset{};
+    std::optional<Location> writer;
+    std::string role;
+};
+
+// All offsets are signed byte displacements. spOffset uses the pre-instruction SP.
+struct StackAccess {
+    Location site;
+    std::string kind, role, value;
+    std::optional<std::int64_t> entryOffset, spOffset, rootOffset;
+    unsigned bytes{};
+    std::optional<Location> producer;
+    std::vector<StackPiece> sources; // Previous bytes for a write.
+    std::vector<Location> readers, overwrites;
+};
+
+struct StackReport {
+    std::vector<Location> callers;
+    std::vector<StackAccess> events;
+    std::vector<std::string> diagnostics;
+    bool windowsAbi{};
 };
 
 struct FunctionPage {
@@ -16,6 +40,7 @@ struct FunctionPage {
     SnapshotId baseline{};
     std::optional<Profile> draft;
     std::string trace;
+    std::vector<Location> callers;
 };
 
 class Workspace {
@@ -28,6 +53,7 @@ public:
     FunctionPage& page() { return active_; }
     const FunctionPage& page() const { return active_; }
     Location location() const;
+    StackReport stack(bool withCallers = true, bool windowsAbi = false) const;
     std::size_t visited() const { return others_.size() + 1; }
     void focus(Address instruction);
     void navigate(Address function, std::optional<Address> instruction = {});

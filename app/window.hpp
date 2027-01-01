@@ -54,6 +54,9 @@ private:
     void annotate(Address address, bool comment);
     void updateSymbols();
     void setupNavigation();
+    void setupStack();
+    void refreshStack();
+    void selectStack();
     void setupSignatures();
     void addSignature();
     void updateSignatures();
@@ -119,6 +122,12 @@ private:
     QComboBox* compareTo_{};
     QTreeWidget* differences_{};
     QTreeWidget* definitions_{};
+    QWidget* stackPage_{};
+    QTreeWidget* stackList_{};
+    QCheckBox* useCallers_{};
+    QCheckBox* windowsAbi_{};
+    QLabel* stackInfo_{};
+    std::multimap<refract::Location, QTreeWidgetItem*> stackRows_;
     QWidget* signaturePage_{};
     QLabel* signatureInfo_{};
     QTreeWidget* candidates_{};

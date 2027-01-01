@@ -133,6 +133,7 @@ void Window::showPage()
     const auto& page = workspace_.page();
     tabs_->setTabVisible(tabs_->indexOf(signaturePage_), workspace_.module() != nullptr);
     tabs_->setTabVisible(tabs_->indexOf(layoutPage_), workspace_.module() != nullptr);
+    tabs_->setTabVisible(tabs_->indexOf(stackPage_), workspace_.module() != nullptr);
     const auto selected = page.instruction;
     replay_->setTrace(page.trace.empty() ? Trace{} : parseTrace(page.trace, *session_.at(0).function));
     const int defaultPlan = workspace_.module() ? 2 : 0;

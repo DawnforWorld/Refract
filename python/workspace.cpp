@@ -9,6 +9,33 @@ using namespace pybind11::literals;
 
 void bindWorkspace(py::module_& m)
 {
+    py::class_<Location>(m, "Location")
+        .def_readonly("function", &Location::function)
+        .def_readonly("instruction", &Location::instruction);
+    py::class_<StackPiece>(m, "StackPiece")
+        .def_readonly("first", &StackPiece::first)
+        .def_readonly("size", &StackPiece::size)
+        .def_readonly("writer_offset", &StackPiece::writerOffset)
+        .def_readonly("writer", &StackPiece::writer)
+        .def_readonly("role", &StackPiece::role);
+    py::class_<StackAccess>(m, "StackAccess")
+        .def_readonly("site", &StackAccess::site)
+        .def_readonly("kind", &StackAccess::kind)
+        .def_readonly("role", &StackAccess::role)
+        .def_readonly("value", &StackAccess::value)
+        .def_readonly("entry_offset", &StackAccess::entryOffset)
+        .def_readonly("sp_offset", &StackAccess::spOffset)
+        .def_readonly("root_offset", &StackAccess::rootOffset)
+        .def_readonly("bytes", &StackAccess::bytes)
+        .def_readonly("producer", &StackAccess::producer)
+        .def_readonly("sources", &StackAccess::sources)
+        .def_readonly("readers", &StackAccess::readers)
+        .def_readonly("overwrites", &StackAccess::overwrites);
+    py::class_<StackReport>(m, "StackReport")
+        .def_readonly("callers", &StackReport::callers)
+        .def_readonly("events", &StackReport::events)
+        .def_readonly("windows_abi", &StackReport::windowsAbi)
+        .def_readonly("diagnostics", &StackReport::diagnostics);
     py::class_<Section>(m, "Section")
         .def_readonly("name", &Section::name).def_readonly("rva", &Section::rva)
         .def_readonly("offset", &Section::fileOffset).def_readonly("size", &Section::size)
@@ -99,6 +126,7 @@ void bindWorkspace(py::module_& m)
             return py::make_tuple(ws.location().function, ws.location().instruction);
         })
         .def("focus", &Workspace::focus)
+        .def("stack", &Workspace::stack, "with_callers"_a=true, "windows_abi"_a=false)
         .def("navigate", &Workspace::navigate, "function"_a, "instruction"_a=py::none())
         .def("back", &Workspace::back).def("forward", &Workspace::forward)
         .def_property_readonly("visited", &Workspace::visited);

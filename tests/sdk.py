@@ -11,6 +11,18 @@ import refract as rf
 
 
 class SdkTests(unittest.TestCase):
+    def test_stack(self):
+        w = rf.Workspace.open((binary_dir / "module_fixture.dll").read_bytes())
+        entry = next(a for a, s in w.module.functions.items() if s.name == "shipping_cost")
+        w.navigate(entry)
+        self.assertFalse(any(e.kind == "argument" for e in w.stack().events))
+        report = w.stack(windows_abi=True)
+        self.assertEqual(report.diagnostics, [])
+        arg = next(e for e in report.events if e.kind == "argument" and e.role == "rdx")
+        self.assertEqual(arg.value, "0x4")
+        self.assertEqual(arg.producer.function, entry)
+        self.assertLess(arg.producer.instruction, arg.site.instruction)
+
     def test_fields(self):
         data = bytearray(rf.example_pe(rf.Architecture.x64))
         data[0x200:0x207] = bytes.fromhex("8b410483f801c3")

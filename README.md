@@ -20,6 +20,7 @@ Refract 是面向 Windows 的交互式二进制分析项目，重点研究反混
 
 ## 设计文档
 
+- [栈变量与参数](docs/stack.md) 介绍如何从内层函数的读取追到调用方的写入、检查字节覆盖，以及按需查看 Windows 参数候选。快捷键为 Ctrl+Alt+S。
 - [静态库签名](docs/signatures.md) 说明如何收录函数、在其他构建中识别相同实现、核对原型和选择候选名。
 - [C++ 与可选 Python SDK](docs/sdk.md) 包含脚本构建、快照查询、编辑、扩展注册和 SSA 说明。
 - [Trace 回放](docs/trace.md) 说明如何导入教学记录、按线程定位、查看缺口和动态依赖。

@@ -180,6 +180,9 @@ void Studio::menus()
     command(analysis, "recommendProfile", "推荐分析方案", {}, click("recommend"));
     command(analysis, "branchHere", "从当前版本分支", {}, click("branch"));
     command(analysis, "withoutCache", "无缓存重跑", {}, click("fresh"));
+    command(analysis, "showStack", "栈变量与参数", QKeySequence("Ctrl+Alt+S"), [this] {
+        panel(current()->stackPage_);
+    }, true, true);
     analysis->addSeparator();
     command(analysis, "loadPlan", "导入方案…", {}, click("import"));
     command(analysis, "savePlanAs", "另存为方案…", {}, click("savePlan"));

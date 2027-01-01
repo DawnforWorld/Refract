@@ -338,6 +338,17 @@ void Window::setup()
     differences_->header()->setSectionResizeMode(2, QHeaderView::Stretch);
     tabs_->addTab(differences_, "版本对比");
     browser_->setupTabs(tabs_);
+    setupStack();
+    connect(tabs_, &QTabWidget::currentChanged, this, [this, workspace, sized = false]() mutable {
+        if (sized || tabs_->currentWidget() != stackPage_ || workspace->height() < 400)
+            return;
+        const auto sizes = workspace->sizes();
+        const int height = sizes[0] + sizes[1];
+        const int target = std::min(377, height / 2);
+        if (sizes[1] < target)
+            workspace->setSizes({height - target, target});
+        sized = true;
+    });
     setupLayout();
     setupSignatures();
     report_ = new QPlainTextEdit;
